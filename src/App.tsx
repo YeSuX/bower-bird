@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   AlertCircle,
   Archive,
@@ -11,6 +11,13 @@ import {
   Sparkles,
 } from "lucide-react";
 
+import {
+  createRequestGate,
+  createVaultFromPickedDirectory,
+  openVaultFromPickedDirectory,
+  type OnboardingError,
+} from "@/app/onboarding-flow";
+import { resolveStartupView, type StartupView } from "@/app/startup-state";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -23,9 +30,11 @@ import {
   CardTitle,
 } from "@/components/ui/card";
 import { Separator } from "@/components/ui/separator";
-import { resolveStartupView, type StartupView } from "@/app/startup-state";
 import {
+  createVault,
   getAppBootState,
+  openExistingVault,
+  pickVaultDirectory,
   type AppBootState,
   type AppError,
   type VaultInfo,
@@ -117,6 +126,15 @@ function App({ bootStateLoader = getAppBootState }: AppProps) {
             ? phase.state.recent_vaults
             : []
         }
+        onVaultCreated={(vault) => {
+          setPhase({
+            view: "app_shell",
+            state: {
+              status: "vault_ready",
+              vault,
+            },
+          });
+        }}
       />
     );
   }
@@ -134,6 +152,15 @@ function App({ bootStateLoader = getAppBootState }: AppProps) {
   return (
     <AppShell
       state={phase.state as Extract<AppBootState, { status: "vault_ready" }>}
+      onVaultChanged={(vault) => {
+        setPhase({
+          view: "app_shell",
+          state: {
+            status: "vault_ready",
+            vault,
+          },
+        });
+      }}
     />
   );
 }
@@ -163,7 +190,72 @@ function LoadingScreen() {
   );
 }
 
-function OnboardingScreen({ recentVaults }: { recentVaults: string[] }) {
+function OnboardingScreen({
+  recentVaults,
+  onVaultCreated,
+}: {
+  recentVaults: string[];
+  onVaultCreated: (vault: VaultInfo) => void;
+}) {
+  const requestGateRef = useRef<ReturnType<typeof createRequestGate> | null>(
+    null,
+  );
+  const [createState, setCreateState] = useState<
+    | { status: "idle" }
+    | { status: "picking" }
+    | { status: "creating" }
+    | { status: "failed"; error: OnboardingError }
+  >({ status: "idle" });
+  const isBusy =
+    createState.status === "picking" || createState.status === "creating";
+
+  if (requestGateRef.current === null) {
+    requestGateRef.current = createRequestGate();
+  }
+  const requestGate = requestGateRef.current;
+
+  async function handleCreateVault() {
+    /*
+     * requestGateRef 是同步 guard。它和 disabled 状态一起防止快速双击触发多个
+     * pick/create command。
+     */
+    const result = await requestGate.run(async () => {
+      setCreateState({ status: "picking" });
+
+      const outcome = await createVaultFromPickedDirectory({
+        pickVaultDirectory: async () => {
+          const pickedDirectory = await pickVaultDirectory();
+
+          if (pickedDirectory !== null) {
+            setCreateState({ status: "creating" });
+          }
+
+          return pickedDirectory;
+        },
+        createVault,
+      });
+
+      if (outcome.status === "created") {
+        onVaultCreated(outcome.vault);
+        return;
+      }
+
+      if (outcome.status === "failed") {
+        setCreateState({
+          status: "failed",
+          error: outcome.error,
+        });
+        return;
+      }
+
+      setCreateState({ status: "idle" });
+    });
+
+    if (result.status === "skipped") {
+      return;
+    }
+  }
+
   return (
     <main className="min-h-screen bg-background p-6">
       <section className="mx-auto grid min-h-[calc(100vh-3rem)] max-w-5xl content-center gap-6">
@@ -199,21 +291,47 @@ function OnboardingScreen({ recentVaults }: { recentVaults: string[] }) {
           <CardHeader>
             <CardTitle className="text-lg">Vault 入口</CardTitle>
             <CardDescription>
-              当前没有可恢复的 last vault。下一步任务会把这里的按钮接入创建和打开流程。
+              选择一个空目录后，Bowerbird 会初始化 manifest、config 和本地数据库。
             </CardDescription>
             <CardAction>
               <Badge variant="outline">{recentVaults.length} recent</Badge>
             </CardAction>
           </CardHeader>
-          <CardContent className="flex flex-wrap gap-3">
-            <Button disabled>
-              <Archive />
-              创建 vault
-            </Button>
-            <Button disabled variant="outline">
-              <FolderOpen />
-              打开已有 vault
-            </Button>
+          <CardContent className="space-y-4">
+            <div className="flex flex-wrap gap-3">
+              <Button disabled={isBusy} onClick={handleCreateVault}>
+                {isBusy ? (
+                  <LoaderCircle className="animate-spin" />
+                ) : (
+                  <Archive />
+                )}
+                {createState.status === "picking"
+                  ? "选择目录中"
+                  : createState.status === "creating"
+                    ? "正在创建 vault"
+                    : "选择目录并创建 vault"}
+              </Button>
+              <Button disabled variant="outline">
+                <FolderOpen />
+                打开已有 vault
+              </Button>
+            </div>
+
+            {createState.status === "failed" ? (
+              <Alert variant="destructive">
+                <AlertCircle aria-hidden="true" />
+                <AlertTitle>{createState.error.title}</AlertTitle>
+                <AlertDescription className="space-y-2">
+                  <p>{createState.error.message}</p>
+                  {createState.error.detail ? (
+                    <p className="break-all">{createState.error.detail}</p>
+                  ) : null}
+                  {createState.error.recoveryHint ? (
+                    <p>{createState.error.recoveryHint}</p>
+                  ) : null}
+                </AlertDescription>
+              </Alert>
+            ) : null}
           </CardContent>
         </Card>
       </section>
@@ -298,10 +416,67 @@ function BootErrorScreen({ error }: { error: DisplayableError }) {
 
 function AppShell({
   state,
+  onVaultChanged,
 }: {
   state: Extract<AppBootState, { status: "vault_ready" }>;
+  onVaultChanged: (vault: VaultInfo) => void;
 }) {
   const { vault } = state;
+  const requestGateRef = useRef<ReturnType<typeof createRequestGate> | null>(
+    null,
+  );
+  const [switchState, setSwitchState] = useState<
+    | { status: "idle" }
+    | { status: "picking" }
+    | { status: "opening" }
+    | { status: "failed"; error: OnboardingError }
+  >({ status: "idle" });
+  const isSwitching =
+    switchState.status === "picking" || switchState.status === "opening";
+
+  if (requestGateRef.current === null) {
+    requestGateRef.current = createRequestGate();
+  }
+  const requestGate = requestGateRef.current;
+
+  async function handleSwitchVault() {
+    const result = await requestGate.run(async () => {
+      setSwitchState({ status: "picking" });
+
+      const outcome = await openVaultFromPickedDirectory({
+        pickVaultDirectory: async () => {
+          const pickedDirectory = await pickVaultDirectory();
+
+          if (pickedDirectory !== null) {
+            setSwitchState({ status: "opening" });
+          }
+
+          return pickedDirectory;
+        },
+        openExistingVault,
+      });
+
+      if (outcome.status === "opened") {
+        setSwitchState({ status: "idle" });
+        onVaultChanged(outcome.vault);
+        return;
+      }
+
+      if (outcome.status === "failed") {
+        setSwitchState({
+          status: "failed",
+          error: outcome.error,
+        });
+        return;
+      }
+
+      setSwitchState({ status: "idle" });
+    });
+
+    if (result.status === "skipped") {
+      return;
+    }
+  }
 
   return (
     <main className="grid min-h-screen grid-cols-1 bg-background md:grid-cols-[240px_1fr]">
@@ -347,11 +522,37 @@ function AppShell({
                 {vault.path}
               </p>
             </div>
-            <Button variant="outline">
-              <FolderOpen />
-              切换 vault
+            <Button
+              disabled={isSwitching}
+              onClick={handleSwitchVault}
+              variant="outline"
+            >
+              {isSwitching ? (
+                <LoaderCircle className="animate-spin" />
+              ) : (
+                <FolderOpen />
+              )}
+              {switchState.status === "picking"
+                ? "选择 vault 中"
+                : switchState.status === "opening"
+                  ? "正在打开 vault"
+                  : "切换 vault"}
             </Button>
           </header>
+
+          {switchState.status === "failed" ? (
+            <Alert variant="destructive">
+              <AlertCircle aria-hidden="true" />
+              <AlertTitle>{switchState.error.title}</AlertTitle>
+              <AlertDescription className="space-y-2">
+                <p>{switchState.error.message}</p>
+                {switchState.error.detail ? (
+                  <p className="break-all">{switchState.error.detail}</p>
+                ) : null}
+                <p>{switchState.error.recoveryHint}</p>
+              </AlertDescription>
+            </Alert>
+          ) : null}
 
           <div className="grid gap-4 lg:grid-cols-3">
             <VaultMetric title="Schema" value={`v${vault.schema_version}`} />

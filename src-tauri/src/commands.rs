@@ -86,7 +86,9 @@ pub fn get_app_boot_state(app: AppHandle) -> Result<AppBootStateResponse, AppErr
 ///
 /// 用户取消选择时返回 `Ok(None)`，不把取消当成错误。
 #[tauri::command]
-pub fn pick_vault_directory(app: AppHandle) -> Result<Option<PickVaultDirectoryResult>, AppError> {
+pub async fn pick_vault_directory(
+    app: AppHandle,
+) -> Result<Option<PickVaultDirectoryResult>, AppError> {
     let Some(folder) = app.dialog().file().blocking_pick_folder() else {
         return Ok(None);
     };
