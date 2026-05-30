@@ -1,18 +1,65 @@
+mod app;
+pub mod commands;
+pub mod config;
+pub mod errors;
+pub mod vault;
+
 // 移动端构建时，Tauri 需要一个特殊入口；桌面端构建时该属性不会改变运行方式。
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    // Tauri Builder 是 Rust 侧应用启动的核心。后续模块会在这里逐步注册：
-    // 1. commands：让前端调用本地 vault、配置和文件系统能力；
-    // 2. managed state：保存数据库连接、任务队列、MCP server 句柄；
-    // 3. plugins：接入 dialog、filesystem、opener 等桌面能力。
-    tauri::Builder::default()
-        // opener 插件来自脚手架，允许应用安全地打开外部链接或文件。
-        // 当前 loading 页面还没有使用它，但保留不会影响 M0 骨架。
-        .plugin(tauri_plugin_opener::init())
-        // generate_context 会读取 tauri.conf.json、capabilities 和资源配置，
-        // 并把这些配置注入运行时。
-        .run(tauri::generate_context!())
-        // 启动失败属于不可恢复的应用级错误，直接终止并输出错误。
-        // 业务级错误后续应通过 command 返回 AppError，不应走这里。
-        .expect("error while running tauri application");
+    app::run()
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::{
+        commands,
+        config::AppConfig,
+        vault::{bootstrap, manifest::VaultManifest},
+    };
+
+    #[test]
+    fn app_version_command_returns_cargo_package_version() {
+        assert_eq!(commands::get_app_version(), env!("CARGO_PKG_VERSION"));
+    }
+
+    #[test]
+    fn app_config_default_starts_without_a_selected_vault() {
+        let config = AppConfig::default();
+
+        assert!(config.last_opened_vault_path.is_none());
+        assert!(config.recent_vaults.is_empty());
+        assert!(config.last_opened_at.is_none());
+    }
+
+    #[test]
+    fn vault_manifest_new_records_required_identity_fields() {
+        let manifest = VaultManifest::new(
+            "vault_01".to_string(),
+            "Bowerbird Vault".to_string(),
+            "2026-05-30T00:00:00Z".to_string(),
+        );
+
+        assert_eq!(manifest.schema_version, 1);
+        assert_eq!(manifest.app_min_version, env!("CARGO_PKG_VERSION"));
+        assert_eq!(manifest.vault_id, "vault_01");
+        assert_eq!(manifest.display_name, "Bowerbird Vault");
+        assert_eq!(manifest.created_at, "2026-05-30T00:00:00Z");
+        assert_eq!(manifest.updated_at, "2026-05-30T00:00:00Z");
+    }
+
+    #[test]
+    fn bootstrap_required_paths_match_m0_vault_layout() {
+        let paths = bootstrap::required_vault_paths();
+
+        assert!(paths.contains(&"bowerbird.sqlite"));
+        assert!(paths.contains(&"indexes/fts"));
+        assert!(paths.contains(&"indexes/vector"));
+        assert!(paths.contains(&"sources/extracted_text"));
+        assert!(paths.contains(&"exports/eval-reports"));
+        assert!(paths.contains(&"config/permissions.json"));
+        assert!(paths.contains(&"config/providers.json"));
+        assert!(paths.contains(&"config/mcp-clients.json"));
+        assert!(paths.contains(&"bowerbird-vault.json"));
+    }
 }
