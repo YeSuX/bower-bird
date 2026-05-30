@@ -1,0 +1,5 @@
+# Bowerbird 技术文档
+
+- [技术方案](./technical-solution.md)：桌面应用、本地 Memory Vault、导入解析流水线、检索、MCP server、Eval、安全与实施计划。
+- [模块开发计划与验收标准](./module-development-plan.md)：按技术模块拆分开发顺序、模块边界、交付物和检验标准。
+- [M0 桌面壳与 Vault 初始化详细计划](./m0-app-shell-vault-bootstrap-plan.md)：应用启动、首次启动向导、本地 vault 创建、配置持久化和验收脚本。
