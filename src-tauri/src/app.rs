@@ -8,9 +8,7 @@ pub fn run() {
         // 当前 loading 页面还没有使用它，但保留不会影响 M0 骨架。
         .plugin(tauri_plugin_opener::init())
         // 注册最小 command，证明 Rust 函数可以暴露给前端调用。
-        .invoke_handler(tauri::generate_handler![
-            crate::commands::get_app_version
-        ])
+        .invoke_handler(tauri::generate_handler![crate::commands::get_app_version])
         // generate_context 会读取 tauri.conf.json、capabilities 和资源配置，
         // 并把这些配置注入运行时。
         .run(tauri::generate_context!())

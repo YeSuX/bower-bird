@@ -13,4 +13,3 @@ pub struct AppConfig {
     /// 最近一次打开 vault 的时间。Task 0.4 再负责实际写入。
     pub last_opened_at: Option<String>,
 }
-
