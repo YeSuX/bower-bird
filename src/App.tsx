@@ -5,8 +5,13 @@ import {
   CheckCircle2,
   Database,
   FileSearch,
+  FileText,
   FolderOpen,
+  GitBranch,
+  Link,
   LoaderCircle,
+  Plus,
+  RefreshCcw,
   ShieldCheck,
   Sparkles,
 } from "lucide-react";
@@ -18,6 +23,13 @@ import {
   type OnboardingError,
 } from "@/app/onboarding-flow";
 import { APP_SHELL_NAVIGATION } from "@/app/app-shell-state";
+import {
+  sourceSubtitle,
+  sourceTitle,
+  summarizeSourceCount,
+  SOURCE_STATUS_LABELS,
+  SOURCE_TYPE_LABELS,
+} from "@/app/sources-state";
 import { resolveStartupView, type StartupView } from "@/app/startup-state";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
@@ -32,12 +44,17 @@ import {
 } from "@/components/ui/card";
 import { Separator } from "@/components/ui/separator";
 import {
+  addLocalSource,
+  addUrlSource,
   createVault,
   getAppBootState,
+  listSources,
   openExistingVault,
+  pickSourceFile,
   pickVaultDirectory,
   type AppBootState,
   type AppError,
+  type SourceRecord,
   type VaultInfo,
 } from "@/lib/tauri";
 
@@ -504,9 +521,11 @@ export function AppShell({
               variant="ghost"
             >
               <span>{item.label}</span>
-              <Badge className="text-[0.65rem]" variant="outline">
-                {item.badge}
-              </Badge>
+              {item.badge ? (
+                <Badge className="text-[0.65rem]" variant="outline">
+                  {item.badge}
+                </Badge>
+              ) : null}
             </Button>
           ))}
         </nav>
@@ -565,26 +584,266 @@ export function AppShell({
             </Alert>
           ) : null}
 
-          <section className="grid min-h-[360px] place-items-center rounded-lg border border-dashed bg-muted/20 p-8">
-            <div className="max-w-md text-center">
-              <div className="mx-auto grid size-10 place-items-center rounded-lg border bg-background text-muted-foreground">
-                <FileSearch className="size-5" aria-hidden="true" />
-              </div>
-              <h2 className="mt-5 text-xl font-semibold tracking-normal">
-                当前 vault 还没有资料
-              </h2>
-              <p className="mt-2 text-sm leading-6 text-muted-foreground">
-                AppShell 已就绪，资料导入和检索入口将在后续模块开放。
-              </p>
-              <Button className="mt-5" disabled variant="outline">
-                <Archive />
-                导入资料 Coming soon
-              </Button>
-            </div>
-          </section>
+          <SourcesPanel />
         </div>
       </section>
     </main>
+  );
+}
+
+type SourcesPanelState =
+  | { status: "idle"; sources: SourceRecord[] }
+  | { status: "loading"; sources: SourceRecord[] }
+  | { status: "failed"; sources: SourceRecord[]; error: DisplayableError };
+
+function SourcesPanel() {
+  const [state, setState] = useState<SourcesPanelState>({
+    status: "idle",
+    sources: [],
+  });
+  const [url, setUrl] = useState("");
+  const [action, setAction] = useState<
+    "idle" | "file" | "directory" | "git_repo" | "url" | "refresh"
+  >("idle");
+  const isBusy = action !== "idle";
+
+  async function loadSources() {
+    setState((current) => ({
+      status: "loading",
+      sources: current.sources,
+    }));
+
+    try {
+      const result = await listSources();
+      setState({
+        status: "idle",
+        sources: result.sources,
+      });
+    } catch (error) {
+      setState((current) => ({
+        status: "failed",
+        sources: current.sources,
+        error: toDisplayableError(error),
+      }));
+    }
+  }
+
+  useEffect(() => {
+    void loadSources();
+  }, []);
+
+  async function runSourceAction(
+    nextAction: Exclude<typeof action, "idle">,
+    operation: () => Promise<void>,
+    refreshAfterOperation = true,
+  ) {
+    if (isBusy) {
+      return;
+    }
+
+    setAction(nextAction);
+    try {
+      await operation();
+      if (refreshAfterOperation) {
+        await loadSources();
+      }
+    } catch (error) {
+      setState((current) => ({
+        status: "failed",
+        sources: current.sources,
+        error: toDisplayableError(error),
+      }));
+    } finally {
+      setAction("idle");
+    }
+  }
+
+  async function handleAddFile() {
+    await runSourceAction("file", async () => {
+      const pickedFile = await pickSourceFile();
+      if (pickedFile === null) {
+        return;
+      }
+      await addLocalSource({ path: pickedFile.path, source_kind: "file" });
+    });
+  }
+
+  async function handleAddDirectory() {
+    await runSourceAction("directory", async () => {
+      const pickedDirectory = await pickVaultDirectory();
+      if (pickedDirectory === null) {
+        return;
+      }
+      await addLocalSource({
+        path: pickedDirectory.path,
+        source_kind: "directory",
+      });
+    });
+  }
+
+  async function handleAddGitRepo() {
+    await runSourceAction("git_repo", async () => {
+      const pickedDirectory = await pickVaultDirectory();
+      if (pickedDirectory === null) {
+        return;
+      }
+      await addLocalSource({
+        path: pickedDirectory.path,
+        source_kind: "git_repo",
+      });
+    });
+  }
+
+  async function handleAddUrl() {
+    await runSourceAction("url", async () => {
+      if (url.trim().length === 0) {
+        return;
+      }
+      await addUrlSource({ url });
+      setUrl("");
+    });
+  }
+
+  return (
+    <section className="grid gap-4" aria-label="Sources">
+      <div className="flex flex-col gap-3 rounded-lg border bg-card p-4 md:flex-row md:items-center md:justify-between">
+        <div>
+          <h2 className="text-xl font-semibold tracking-normal">资料</h2>
+          <p className="mt-1 text-sm text-muted-foreground">
+            {summarizeSourceCount(state.sources.length)}
+          </p>
+        </div>
+        <div className="flex flex-wrap gap-2">
+          <Button disabled={isBusy} onClick={handleAddFile} variant="outline">
+            {action === "file" ? (
+              <LoaderCircle className="animate-spin" />
+            ) : (
+              <FileText />
+            )}
+            添加文件
+          </Button>
+          <Button disabled={isBusy} onClick={handleAddDirectory} variant="outline">
+            {action === "directory" ? (
+              <LoaderCircle className="animate-spin" />
+            ) : (
+              <FolderOpen />
+            )}
+            添加目录
+          </Button>
+          <Button disabled={isBusy} onClick={handleAddGitRepo} variant="outline">
+            {action === "git_repo" ? (
+              <LoaderCircle className="animate-spin" />
+            ) : (
+              <GitBranch />
+            )}
+            添加 repo
+          </Button>
+          <Button
+            disabled={isBusy}
+            onClick={() => {
+              void runSourceAction("refresh", loadSources, false);
+            }}
+            variant="ghost"
+          >
+            {action === "refresh" || state.status === "loading" ? (
+              <LoaderCircle className="animate-spin" />
+            ) : (
+              <RefreshCcw />
+            )}
+            刷新
+          </Button>
+        </div>
+      </div>
+
+      <form
+        className="flex flex-col gap-2 rounded-lg border bg-card p-4 md:flex-row"
+        onSubmit={(event) => {
+          event.preventDefault();
+          void handleAddUrl();
+        }}
+      >
+        <label className="sr-only" htmlFor="source-url">
+          URL source
+        </label>
+        <input
+          className="min-h-9 flex-1 rounded-md border bg-background px-3 text-sm outline-none transition-colors placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50"
+          disabled={isBusy}
+          id="source-url"
+          onChange={(event) => setUrl(event.target.value)}
+          placeholder="https://example.com/project-note"
+          value={url}
+        />
+        <Button disabled={isBusy || url.trim().length === 0} type="submit">
+          {action === "url" ? <LoaderCircle className="animate-spin" /> : <Link />}
+          添加 URL
+        </Button>
+      </form>
+
+      {state.status === "failed" ? (
+        <Alert variant="destructive">
+          <AlertCircle aria-hidden="true" />
+          <AlertTitle>{state.error.title}</AlertTitle>
+          <AlertDescription className="space-y-2">
+            <p>{state.error.message}</p>
+            {state.error.detail ? (
+              <p className="break-all">{state.error.detail}</p>
+            ) : null}
+            {state.error.recoveryHint ? <p>{state.error.recoveryHint}</p> : null}
+          </AlertDescription>
+        </Alert>
+      ) : null}
+
+      {state.sources.length === 0 ? (
+        <section className="grid min-h-[300px] place-items-center rounded-lg border border-dashed bg-muted/20 p-8">
+          <div className="max-w-md text-center">
+            <div className="mx-auto grid size-10 place-items-center rounded-lg border bg-background text-muted-foreground">
+              <FileSearch className="size-5" aria-hidden="true" />
+            </div>
+            <h3 className="mt-5 text-xl font-semibold tracking-normal">
+              当前 vault 还没有资料
+            </h3>
+            <p className="mt-2 text-sm leading-6 text-muted-foreground">
+              添加 Markdown、PDF、URL 或本地 Git repo 后，Bowerbird 会把它们登记到 source registry。
+            </p>
+            <Button className="mt-5" disabled={isBusy} onClick={handleAddFile}>
+              <Plus />
+              添加第一份资料
+            </Button>
+          </div>
+        </section>
+      ) : (
+        <div className="grid gap-3">
+          {state.sources.map((source) => (
+            <SourceListItem key={source.id} source={source} />
+          ))}
+        </div>
+      )}
+    </section>
+  );
+}
+
+function SourceListItem({ source }: { source: SourceRecord }) {
+  return (
+    <article className="rounded-lg border bg-card p-4">
+      <div className="flex flex-col gap-3 md:flex-row md:items-start md:justify-between">
+        <div className="min-w-0">
+          <div className="flex flex-wrap items-center gap-2">
+            <Badge variant="secondary">{SOURCE_TYPE_LABELS[source.source_type]}</Badge>
+            <Badge variant="outline">{SOURCE_STATUS_LABELS[source.status]}</Badge>
+          </div>
+          <h3 className="mt-3 text-base font-semibold tracking-normal break-words">
+            {sourceTitle(source)}
+          </h3>
+          <p className="mt-1 break-all text-sm text-muted-foreground">
+            {sourceSubtitle(source)}
+          </p>
+        </div>
+        <div className="text-left text-xs text-muted-foreground md:text-right">
+          <p>imported {formatDateTime(source.imported_at)}</p>
+          <p>updated {formatDateTime(source.updated_at)}</p>
+        </div>
+      </div>
+    </article>
   );
 }
 

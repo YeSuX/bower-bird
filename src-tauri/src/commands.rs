@@ -11,6 +11,11 @@ use crate::{
     config::AppConfigStore,
     db::initialize_vault_database,
     errors::{AppError, AppErrorCode},
+    permissions::{PermissionGrant, PermissionScopeType, PermissionStore},
+    sources::registry::{
+        register_directory_sources, register_file_source, register_git_repo_source,
+        register_url_source, rescan_permission_scope, SourceRecord, SourceRegistry,
+    },
     vault::{
         bootstrap::{bootstrap_vault, VaultBootstrapRequest, VaultInfo},
         manifest::read_manifest,
@@ -51,6 +56,12 @@ pub struct PickVaultDirectoryResult {
     pub path: String,
 }
 
+/// 系统文件选择器返回值。
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PickSourceFileResult {
+    pub path: String,
+}
+
 /// 创建 vault 的 command 请求。
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct CreateVaultRequest {
@@ -74,6 +85,66 @@ pub struct OpenExistingVaultRequest {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct OpenExistingVaultResult {
     pub vault: VaultInfo,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum AddLocalSourceKind {
+    File,
+    Directory,
+    GitRepo,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct AddLocalSourceRequest {
+    pub path: String,
+    pub source_kind: Option<AddLocalSourceKind>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct AddLocalSourceResult {
+    pub sources: Vec<SourceRecord>,
+    pub permission: PermissionGrant,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct AddUrlSourceRequest {
+    pub url: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct AddUrlSourceResult {
+    pub source: SourceRecord,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ListSourcesRequest {
+    pub status: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ListSourcesResult {
+    pub sources: Vec<SourceRecord>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RevokePermissionRequest {
+    pub permission_id: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RevokePermissionResult {
+    pub permission: PermissionGrant,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RescanSourceScopeRequest {
+    pub permission_id: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RescanSourceScopeResult {
+    pub sources: Vec<SourceRecord>,
 }
 
 /// 获取 app boot state。
@@ -108,6 +179,27 @@ pub async fn pick_vault_directory(
     }))
 }
 
+/// 打开系统文件选择器，用于导入 Markdown 或 PDF。
+#[tauri::command]
+pub async fn pick_source_file(app: AppHandle) -> Result<Option<PickSourceFileResult>, AppError> {
+    let Some(file) = app.dialog().file().blocking_pick_file() else {
+        return Ok(None);
+    };
+
+    let path = file.into_path().map_err(|error| {
+        AppError::new(
+            AppErrorCode::DialogCanceled,
+            "Selected file could not be converted to a local path.",
+        )
+        .with_detail(error.to_string())
+        .with_recovery_hint("Choose a local Markdown or PDF file on this device.")
+    })?;
+
+    Ok(Some(PickSourceFileResult {
+        path: path.to_string_lossy().to_string(),
+    }))
+}
+
 /// 创建新 vault。
 #[tauri::command]
 pub fn create_vault(
@@ -133,6 +225,73 @@ pub fn open_existing_vault(
 pub fn get_current_vault(app: AppHandle) -> Result<VaultInfo, AppError> {
     let store = app_config_store(&app)?;
     get_current_vault_from_store(&store)
+}
+
+/// 添加本地文件、目录或 Git repo source。
+#[tauri::command]
+pub fn add_local_source(
+    app: AppHandle,
+    request: AddLocalSourceRequest,
+) -> Result<AddLocalSourceResult, AppError> {
+    let store = app_config_store(&app)?;
+    let vault_path = current_vault_path_from_store(&store)?;
+    add_local_source_to_vault(&vault_path, request, current_timestamp())
+}
+
+/// 添加 URL source。
+#[tauri::command]
+pub fn add_url_source(
+    app: AppHandle,
+    request: AddUrlSourceRequest,
+) -> Result<AddUrlSourceResult, AppError> {
+    let store = app_config_store(&app)?;
+    let vault_path = current_vault_path_from_store(&store)?;
+    let source = register_url_source(&vault_path, &request.url, &current_timestamp())?;
+
+    Ok(AddUrlSourceResult { source })
+}
+
+/// 查询当前 vault 的 source 列表。
+#[tauri::command]
+pub fn list_sources(
+    app: AppHandle,
+    request: Option<ListSourcesRequest>,
+) -> Result<ListSourcesResult, AppError> {
+    let store = app_config_store(&app)?;
+    let vault_path = current_vault_path_from_store(&store)?;
+    let status = request.and_then(|request| request.status);
+    let sources = SourceRegistry::open(&vault_path)?.list_sources(status.as_deref())?;
+
+    Ok(ListSourcesResult { sources })
+}
+
+/// 撤销一条本地路径授权，并把覆盖范围内的 source 标记为权限已撤销。
+#[tauri::command]
+pub fn revoke_permission(
+    app: AppHandle,
+    request: RevokePermissionRequest,
+) -> Result<RevokePermissionResult, AppError> {
+    let store = app_config_store(&app)?;
+    let vault_path = current_vault_path_from_store(&store)?;
+    let permission =
+        PermissionStore::new(&vault_path).revoke(&request.permission_id, current_timestamp())?;
+    SourceRegistry::open(&vault_path)?.mark_sources_permission_revoked(&permission.path)?;
+
+    Ok(RevokePermissionResult { permission })
+}
+
+/// 重新扫描某条仍然有效的本地授权。
+#[tauri::command]
+pub fn rescan_source_scope(
+    app: AppHandle,
+    request: RescanSourceScopeRequest,
+) -> Result<RescanSourceScopeResult, AppError> {
+    let store = app_config_store(&app)?;
+    let vault_path = current_vault_path_from_store(&store)?;
+    let sources =
+        rescan_permission_scope(&vault_path, &request.permission_id, &current_timestamp())?;
+
+    Ok(RescanSourceScopeResult { sources })
 }
 
 pub fn get_app_boot_state_from_store(
@@ -208,6 +367,36 @@ pub fn get_current_vault_from_store(store: &AppConfigStore) -> Result<VaultInfo,
     Ok(vault)
 }
 
+pub fn add_local_source_to_vault(
+    vault_path: &Path,
+    request: AddLocalSourceRequest,
+    now: String,
+) -> Result<AddLocalSourceResult, AppError> {
+    let source_path = PathBuf::from(&request.path);
+    let kind = infer_local_source_kind(&source_path, request.source_kind)?;
+    let permission_store = PermissionStore::new(vault_path);
+    let permission = permission_store.grant(
+        permission_scope_for_source_kind(&kind),
+        &source_path,
+        now.clone(),
+    )?;
+
+    let sources = match kind {
+        AddLocalSourceKind::File => vec![register_file_source(vault_path, &source_path, &now)?],
+        AddLocalSourceKind::Directory => {
+            register_directory_sources(vault_path, &source_path, &now)?
+        }
+        AddLocalSourceKind::GitRepo => {
+            vec![register_git_repo_source(vault_path, &source_path, &now)?]
+        }
+    };
+
+    Ok(AddLocalSourceResult {
+        sources,
+        permission,
+    })
+}
+
 fn app_config_store(app: &AppHandle) -> Result<AppConfigStore, AppError> {
     let config_dir = app.path().app_config_dir().map_err(|error| {
         AppError::new(
@@ -221,9 +410,49 @@ fn app_config_store(app: &AppHandle) -> Result<AppConfigStore, AppError> {
     Ok(AppConfigStore::new(config_dir.join(APP_CONFIG_FILE_NAME)))
 }
 
+fn current_vault_path_from_store(store: &AppConfigStore) -> Result<PathBuf, AppError> {
+    Ok(get_current_vault_from_store(store)?.path)
+}
+
 fn vault_info_from_path(vault_path: &Path) -> Result<VaultInfo, AppError> {
     let manifest = read_manifest(vault_path)?;
     Ok(VaultInfo::from_manifest(vault_path.to_path_buf(), manifest))
+}
+
+fn infer_local_source_kind(
+    path: &Path,
+    requested_kind: Option<AddLocalSourceKind>,
+) -> Result<AddLocalSourceKind, AppError> {
+    if let Some(kind) = requested_kind {
+        return Ok(kind);
+    }
+
+    if !path.exists() {
+        return Err(AppError::new(
+            AppErrorCode::SourcePathNotFound,
+            "Source path does not exist.",
+        )
+        .with_detail(path.to_string_lossy().to_string())
+        .with_recovery_hint("Choose an existing local file, directory, or Git repo."));
+    }
+
+    if path.is_dir() && path.join(".git").exists() {
+        return Ok(AddLocalSourceKind::GitRepo);
+    }
+
+    if path.is_dir() {
+        return Ok(AddLocalSourceKind::Directory);
+    }
+
+    Ok(AddLocalSourceKind::File)
+}
+
+fn permission_scope_for_source_kind(kind: &AddLocalSourceKind) -> PermissionScopeType {
+    match kind {
+        AddLocalSourceKind::File => PermissionScopeType::File,
+        AddLocalSourceKind::Directory => PermissionScopeType::Directory,
+        AddLocalSourceKind::GitRepo => PermissionScopeType::GitRepo,
+    }
 }
 
 fn boot_unavailable_reason(error: &AppError) -> &'static str {

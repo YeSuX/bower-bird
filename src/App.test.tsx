@@ -17,7 +17,7 @@ const vaultReadyState: Extract<AppBootState, { status: "vault_ready" }> = {
 };
 
 describe("AppShell", () => {
-  test("最小渲染包含 vault 名称、路径、导航 coming soon 和空状态", () => {
+  test("最小渲染包含 vault 名称、路径、导航和资料空状态", () => {
     const html = renderToStaticMarkup(
       <AppShell state={vaultReadyState} onVaultChanged={() => {}} />,
     );

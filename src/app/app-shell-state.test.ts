@@ -13,9 +13,14 @@ describe("APP_SHELL_NAVIGATION", () => {
     ]);
   });
 
-  test("M0.8 阶段导航项只展示 coming soon，不进入未实现页面", () => {
+  test("M1 阶段资料页可进入，其余页面保持 coming soon", () => {
+    expect(APP_SHELL_NAVIGATION[0]).toEqual({
+      label: "资料",
+      disabled: false,
+      badge: "Active",
+    });
     expect(
-      APP_SHELL_NAVIGATION.every(
+      APP_SHELL_NAVIGATION.slice(1).every(
         (item) => item.disabled && item.badge === "Coming soon",
       ),
     ).toBe(true);

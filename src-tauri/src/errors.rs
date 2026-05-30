@@ -18,6 +18,14 @@ pub enum AppErrorCode {
     DatabaseOpenFailed,
     DatabaseMigrationFailed,
     DatabaseSchemaInvalid,
+    PermissionDenied,
+    PermissionReadFailed,
+    PermissionWriteFailed,
+    SourcePathNotFound,
+    SourceUnsupportedType,
+    SourceUrlInvalid,
+    SourceRegistryFailed,
+    GitRepoInvalid,
 }
 
 /// 返回给前端的统一错误结构。

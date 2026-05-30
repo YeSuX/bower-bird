@@ -14,9 +14,15 @@ pub fn run() {
             crate::commands::get_app_version,
             crate::commands::get_app_boot_state,
             crate::commands::pick_vault_directory,
+            crate::commands::pick_source_file,
             crate::commands::create_vault,
             crate::commands::open_existing_vault,
-            crate::commands::get_current_vault
+            crate::commands::get_current_vault,
+            crate::commands::add_local_source,
+            crate::commands::add_url_source,
+            crate::commands::list_sources,
+            crate::commands::revoke_permission,
+            crate::commands::rescan_source_scope
         ])
         // generate_context 会读取 tauri.conf.json、capabilities 和资源配置，
         // 并把这些配置注入运行时。

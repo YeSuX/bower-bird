@@ -3,6 +3,8 @@ pub mod commands;
 pub mod config;
 pub mod db;
 pub mod errors;
+pub mod permissions;
+pub mod sources;
 pub mod vault;
 
 // 移动端构建时，Tauri 需要一个特殊入口；桌面端构建时该属性不会改变运行方式。

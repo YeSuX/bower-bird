@@ -32,8 +32,9 @@ cargo test
 | Rust | `src-tauri/src/*` 内的 `#[cfg(test)]` | config 读写、vault bootstrap 幂等、command store 逻辑、错误结构 |
 | Frontend logic | `src/app/startup-state.test.ts` | boot state 到页面分支的映射 |
 | Frontend flow | `src/app/onboarding-flow.test.ts` | 选择目录、取消选择、创建 vault、打开 vault、错误 recovery hint、重复请求 guard |
-| Frontend state | `src/app/app-shell-state.test.ts` | AppShell 导航项存在且处于 coming soon |
-| Frontend render | `src/App.test.tsx` | AppShell 最小渲染包含 vault 名称、路径、导航 coming soon 和空状态 |
+| Frontend state | `src/app/app-shell-state.test.ts` | AppShell 导航项存在，资料页已开放，其余页面处于 coming soon |
+| Frontend state | `src/app/sources-state.test.ts` | source 类型、状态、标题、路径和数量摘要格式化 |
+| Frontend render | `src/App.test.tsx` | AppShell 最小渲染包含 vault 名称、路径、导航、资料空状态 |
 
 ## 3. 手动验收脚本
 
@@ -107,7 +108,7 @@ cargo test
 进入 AppShell 后检查：
 
 - 左侧导航包含：`资料`、`搜索`、`知识卡片`、`冲突处理`、`Eval`。
-- 每个导航项显示 `Coming soon`，不可进入未实现页面。
+- `资料` 显示 `Active`，其余导航项显示 `Coming soon` 且不可进入未实现页面。
 - 顶部显示 `Vault ready`、vault 名称、vault 路径、schema、created、updated。
 - 主内容显示空状态：`当前 vault 还没有资料`。
 - 页面不出现未处理错误。
@@ -196,3 +197,84 @@ sqlite3 /tmp/bowerbird-m0-a/bowerbird.sqlite 'SELECT version, name FROM schema_m
 
 - 返回 `1`。
 - 表示 migration runner 幂等，没有重复写入 migration 记录。
+
+## 7. M1 本地权限与 Source Registry 验收脚本
+
+M1 完成后，需要验证本地授权、source 去重、URL 保存、Git repo 识别和撤销权限后的重新扫描保护。
+
+### 7.1 自动测试
+
+```bash
+bun run test
+bun run build
+cd src-tauri && cargo test
+```
+
+期望结果：
+
+- Rust 测试通过，其中 `permissions::tests` 覆盖授权读写、目录授权、文件授权和撤销行为。
+- Rust 测试通过，其中 `sources::registry::tests` 覆盖 source 去重、content hash 变化、目录扫描、URL 格式错误、Git repo README 识别和撤销权限阻断。
+- 前端测试和 production build 通过。
+
+### 7.2 手动 Sources 页面验收
+
+准备测试资料：
+
+```bash
+mkdir -p /tmp/bowerbird-m1-sources/project
+printf '# Bowerbird Note\n' > /tmp/bowerbird-m1-sources/project/note.md
+printf 'PDF placeholder\n' > /tmp/bowerbird-m1-sources/project/spec.pdf
+mkdir -p /tmp/bowerbird-m1-repo/.git
+printf '# Repo README\n' > /tmp/bowerbird-m1-repo/README.md
+```
+
+启动应用：
+
+```bash
+bun run tauri dev
+```
+
+验收步骤：
+
+1. 进入 AppShell 后，确认左侧 `资料` 为 Active，主内容为 Sources 页面。
+2. 点击 `添加文件`，选择 `/tmp/bowerbird-m1-sources/project/note.md`。
+3. 期望 source 列表出现 `note.md`，类型为 `Markdown`，状态为 `已登记`。
+4. 再次添加同一个文件。
+5. 期望列表不出现重复记录。
+6. 修改 `note.md` 内容后再次添加。
+7. 期望同一条记录状态变为 `内容已变化`。
+8. 点击 `添加目录`，选择 `/tmp/bowerbird-m1-sources/project`。
+9. 期望目录下支持的 Markdown 和 PDF source 出现在列表中。
+10. 在 URL 输入框填写 `https://example.com/bowerbird` 并添加。
+11. 期望 URL source 保存原始 URL 并出现在列表中。
+12. 点击 `添加 repo`，选择 `/tmp/bowerbird-m1-repo`。
+13. 期望 Git repo source 出现在列表中，metadata 中可通过 SQLite 检查到 README 路径。
+
+### 7.3 SQLite 检查
+
+替换下面命令中的 vault 路径：
+
+```bash
+sqlite3 /tmp/bowerbird-m0-a/bowerbird.sqlite 'SELECT source_type, uri, status, metadata_json FROM sources ORDER BY imported_at;'
+```
+
+期望结果：
+
+- `sources` 中包含 `markdown`、`pdf`、`url`、`git_repo` 类型。
+- 同一个本地文件重复添加不会生成重复 `uri`。
+- URL source 的 `metadata_json` 包含 `original_url` 和 `normalized_url`。
+- Git repo source 的 `metadata_json` 包含 `repo_root` 和 `readme_path`。
+
+### 7.4 权限文件检查
+
+替换下面命令中的 vault 路径：
+
+```bash
+cat /tmp/bowerbird-m0-a/config/permissions.json
+```
+
+期望结果：
+
+- `schema_version` 为 `1`。
+- `grants` 中包含文件、目录或 Git repo 授权。
+- 每条授权都有 `id`、`scope_type`、`path`、`status`、`granted_at`。

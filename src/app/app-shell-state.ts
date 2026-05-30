@@ -1,16 +1,16 @@
 export type AppShellNavigationItem = {
   label: string;
   disabled: boolean;
-  badge: "Coming soon";
+  badge?: "Active" | "Coming soon";
 };
 
 /**
- * M0.8 只交付 AppShell 空框架。
+ * AppShell 的一级导航。
  *
- * 左侧导航需要让用户看到未来信息架构，但不能进入尚未实现的页面。
+ * M1 已开放资料页，其余入口保留信息架构和 coming soon 状态。
  */
 export const APP_SHELL_NAVIGATION: AppShellNavigationItem[] = [
-  { label: "资料", disabled: true, badge: "Coming soon" },
+  { label: "资料", disabled: false, badge: "Active" },
   { label: "搜索", disabled: true, badge: "Coming soon" },
   { label: "知识卡片", disabled: true, badge: "Coming soon" },
   { label: "冲突处理", disabled: true, badge: "Coming soon" },
