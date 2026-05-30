@@ -415,7 +415,7 @@ function BootErrorScreen({ error }: { error: DisplayableError }) {
   );
 }
 
-function AppShell({
+export function AppShell({
   state,
   onVaultChanged,
 }: {

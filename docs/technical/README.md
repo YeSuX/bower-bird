@@ -4,3 +4,4 @@
 - [模块开发计划与验收标准](./module-development-plan.md)：按技术模块拆分开发顺序、模块边界、交付物和检验标准。
 - [M0 桌面壳与 Vault 初始化详细计划](./m0-app-shell-vault-bootstrap-plan.md)：应用启动、首次启动向导、本地 vault 创建、配置持久化和验收脚本。
 - [Task 0.2 预习知识清单](./task-0-2-rust-module-skeleton-learning.md)：建立 Rust 模块骨架前需要学习的 Rust module、Tauri command、Result/error 基础。
+- [Task 0.9 测试与验收文档](./task-0-9-test-acceptance.md)：自动测试覆盖、手动验收脚本和 Git diff 检查标准。
