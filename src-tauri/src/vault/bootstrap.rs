@@ -3,7 +3,7 @@ use std::{
     path::{Path, PathBuf},
 };
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
 use crate::{
     errors::{AppError, AppErrorCode},
@@ -84,7 +84,7 @@ impl VaultBootstrapRequest {
 }
 
 /// 创建成功后返回给调用方的 vault 信息。
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct VaultInfo {
     pub id: String,
     pub path: PathBuf,
@@ -92,6 +92,20 @@ pub struct VaultInfo {
     pub schema_version: u32,
     pub created_at: String,
     pub updated_at: String,
+}
+
+impl VaultInfo {
+    /// 从 manifest 和 vault 路径构造对外返回的 vault 信息。
+    pub fn from_manifest(path: PathBuf, manifest: VaultManifest) -> Self {
+        Self {
+            id: manifest.vault_id,
+            path,
+            display_name: manifest.display_name,
+            schema_version: manifest.schema_version,
+            created_at: manifest.created_at,
+            updated_at: manifest.updated_at,
+        }
+    }
 }
 
 /// 返回 M0 vault 的必备路径清单。

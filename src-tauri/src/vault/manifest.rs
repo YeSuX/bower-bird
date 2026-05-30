@@ -1,4 +1,8 @@
+use std::{fs, path::Path};
+
 use serde::{Deserialize, Serialize};
+
+use crate::errors::{AppError, AppErrorCode};
 
 /// 当前 vault manifest 的 schema 版本。
 ///
@@ -32,4 +36,35 @@ impl VaultManifest {
             display_name,
         }
     }
+}
+
+/// 从 vault 根目录读取 manifest。
+pub fn read_manifest(vault_path: &Path) -> Result<VaultManifest, AppError> {
+    let manifest_path = vault_path.join("bowerbird-vault.json");
+
+    if !manifest_path.exists() {
+        return Err(AppError::new(
+            AppErrorCode::VaultPathNotFound,
+            "Vault manifest was not found.",
+        )
+        .with_recovery_hint("Choose another vault folder or create a new vault."));
+    }
+
+    let contents = fs::read_to_string(&manifest_path).map_err(|error| {
+        AppError::new(
+            AppErrorCode::VaultManifestInvalid,
+            "Vault manifest could not be read.",
+        )
+        .with_detail(error.to_string())
+        .with_recovery_hint("Choose another vault folder or repair the manifest.")
+    })?;
+
+    serde_json::from_str(&contents).map_err(|error| {
+        AppError::new(
+            AppErrorCode::VaultManifestInvalid,
+            "Vault manifest is not valid JSON.",
+        )
+        .with_detail(error.to_string())
+        .with_recovery_hint("Choose another vault folder or repair the manifest.")
+    })
 }

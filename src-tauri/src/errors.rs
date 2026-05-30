@@ -5,6 +5,7 @@ use serde::{Deserialize, Serialize};
 /// Task 0.2 先建立错误模型骨架；后续 task 会把文件系统、配置、vault
 /// 初始化等失败路径映射到这些错误码。
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "SCREAMING_SNAKE_CASE")]
 pub enum AppErrorCode {
     VaultPathNotFound,
     VaultPathNotWritable,

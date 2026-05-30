@@ -7,8 +7,17 @@ pub fn run() {
         // opener 插件来自脚手架，允许应用安全地打开外部链接或文件。
         // 当前 loading 页面还没有使用它，但保留不会影响 M0 骨架。
         .plugin(tauri_plugin_opener::init())
-        // 注册最小 command，证明 Rust 函数可以暴露给前端调用。
-        .invoke_handler(tauri::generate_handler![crate::commands::get_app_version])
+        // dialog 插件用于打开系统目录选择器，支撑 `pick_vault_directory`。
+        .plugin(tauri_plugin_dialog::init())
+        // 注册 M0 command，前端通过 invoke 调用这些本地能力。
+        .invoke_handler(tauri::generate_handler![
+            crate::commands::get_app_version,
+            crate::commands::get_app_boot_state,
+            crate::commands::pick_vault_directory,
+            crate::commands::create_vault,
+            crate::commands::open_existing_vault,
+            crate::commands::get_current_vault
+        ])
         // generate_context 会读取 tauri.conf.json、capabilities 和资源配置，
         // 并把这些配置注入运行时。
         .run(tauri::generate_context!())
