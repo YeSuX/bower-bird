@@ -15,6 +15,9 @@ pub enum AppErrorCode {
     ConfigReadFailed,
     ConfigWriteFailed,
     DialogCanceled,
+    DatabaseOpenFailed,
+    DatabaseMigrationFailed,
+    DatabaseSchemaInvalid,
 }
 
 /// 返回给前端的统一错误结构。

@@ -9,6 +9,7 @@ use tauri_plugin_dialog::DialogExt;
 
 use crate::{
     config::AppConfigStore,
+    db::initialize_vault_database,
     errors::{AppError, AppErrorCode},
     vault::{
         bootstrap::{bootstrap_vault, VaultBootstrapRequest, VaultInfo},
@@ -146,7 +147,10 @@ pub fn get_app_boot_state_from_store(
     };
 
     match vault_info_from_path(Path::new(&last_vault_path)) {
-        Ok(vault) => Ok(AppBootStateResponse::VaultReady { vault }),
+        Ok(vault) => {
+            initialize_vault_database(&vault.path)?;
+            Ok(AppBootStateResponse::VaultReady { vault })
+        }
         Err(error) => Ok(AppBootStateResponse::VaultUnavailable {
             last_vault_path,
             reason: boot_unavailable_reason(&error).to_string(),
@@ -169,6 +173,7 @@ pub fn create_vault_with_store(
     }
 
     let vault = bootstrap_vault(&bootstrap_request)?;
+    initialize_vault_database(&vault.path)?;
     store.record_opened_vault(&vault.path, vault.updated_at.clone())?;
 
     Ok(CreateVaultResult { vault })
@@ -181,6 +186,7 @@ pub fn open_existing_vault_with_store(
 ) -> Result<OpenExistingVaultResult, AppError> {
     let vault_path = PathBuf::from(request.path);
     let vault = vault_info_from_path(&vault_path)?;
+    initialize_vault_database(&vault.path)?;
     store.record_opened_vault(&vault_path, opened_at)?;
 
     Ok(OpenExistingVaultResult { vault })
@@ -196,7 +202,10 @@ pub fn get_current_vault_from_store(store: &AppConfigStore) -> Result<VaultInfo,
         .with_recovery_hint("Create or open a vault first."));
     };
 
-    vault_info_from_path(Path::new(&last_vault_path))
+    let vault = vault_info_from_path(Path::new(&last_vault_path))?;
+    initialize_vault_database(&vault.path)?;
+
+    Ok(vault)
 }
 
 fn app_config_store(app: &AppHandle) -> Result<AppConfigStore, AppError> {
@@ -256,6 +265,7 @@ mod tests {
             OpenExistingVaultRequest,
         },
         config::AppConfigStore,
+        db::current_schema_version,
         errors::AppErrorCode,
         vault::manifest::VaultManifest,
     };
@@ -312,6 +322,10 @@ mod tests {
                 .last_opened_vault_path,
             Some(vault_path.to_string_lossy().to_string())
         );
+        assert_eq!(
+            current_schema_version(&vault_path).expect("schema version should be readable"),
+            1
+        );
 
         let _ = fs::remove_dir_all(vault_path);
     }
@@ -348,6 +362,49 @@ mod tests {
                 .expect("config should be readable")
                 .last_opened_vault_path,
             Some(vault_path.to_string_lossy().to_string())
+        );
+        assert_eq!(
+            current_schema_version(&vault_path).expect("schema version should be readable"),
+            1
+        );
+
+        let _ = fs::remove_dir_all(vault_path);
+    }
+
+    #[test]
+    fn boot_state_migrates_last_opened_vault_database() {
+        let store = store_at("boot-migrates-db");
+        let vault_path = unique_temp_path("boot-migrates-db-dir");
+        fs::create_dir_all(&vault_path).expect("test should create vault dir");
+        let manifest = VaultManifest::new(
+            "vault_boot_migrates_db".to_string(),
+            "Boot Migrates DB".to_string(),
+            "2026-05-30T00:00:00Z".to_string(),
+        );
+        fs::write(
+            vault_path.join("bowerbird-vault.json"),
+            serde_json::to_string_pretty(&manifest).expect("manifest should serialize"),
+        )
+        .expect("test should write manifest");
+        store
+            .record_opened_vault(&vault_path, "2026-05-30T00:00:00Z")
+            .expect("test should write config");
+
+        let state = get_app_boot_state_from_store(&store)
+            .expect("valid last vault should boot successfully");
+
+        assert_eq!(
+            state,
+            AppBootStateResponse::VaultReady {
+                vault: crate::vault::bootstrap::VaultInfo::from_manifest(
+                    vault_path.clone(),
+                    manifest
+                )
+            }
+        );
+        assert_eq!(
+            current_schema_version(&vault_path).expect("schema version should be readable"),
+            1
         );
 
         let _ = fs::remove_dir_all(vault_path);

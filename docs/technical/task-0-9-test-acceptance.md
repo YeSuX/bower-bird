@@ -145,3 +145,54 @@ bun run tauri dev
 - Vite production build 通过。
 - Rust 单元测试通过。
 - Tauri dev 可启动桌面窗口，并能进入 AppShell。
+
+## 6. M2 数据库与 Migration 验收脚本
+
+M2 完成后，除本文件前面的 M0/M1 验收外，还需要验证 vault 内的 SQLite schema。
+
+### 6.1 自动测试
+
+```bash
+bun run test
+bun run build
+cd src-tauri && cargo test
+```
+
+期望结果：
+
+- 前端测试和构建通过。
+- Rust 测试通过。
+- `db::tests` 覆盖空库迁移、重复迁移和核心表存在。
+- `db::migrations::tests` 覆盖 migration runner 和损坏 migration 回滚。
+
+### 6.2 手动 SQLite 检查
+
+先通过应用创建或打开一个 vault，然后替换下面命令中的 vault 路径：
+
+```bash
+sqlite3 /tmp/bowerbird-m0-a/bowerbird.sqlite '.tables'
+sqlite3 /tmp/bowerbird-m0-a/bowerbird.sqlite 'PRAGMA user_version;'
+sqlite3 /tmp/bowerbird-m0-a/bowerbird.sqlite 'SELECT version, name FROM schema_migrations ORDER BY version;'
+```
+
+期望结果：
+
+- `.tables` 至少包含：`sources`、`chunks`、`memories`、`memory_sources`、`memory_versions`、`conflicts`、`jobs`、`mcp_call_logs`、`schema_migrations`。
+- `PRAGMA user_version;` 返回 `1`。
+- `schema_migrations` 返回 `1|initial_schema`。
+
+### 6.3 重复打开验收
+
+1. 第一次打开 vault，确认 `schema_migrations` 有且只有一条 `version = 1`。
+2. 关闭应用。
+3. 再次打开同一个 vault。
+4. 再次执行：
+
+   ```bash
+   sqlite3 /tmp/bowerbird-m0-a/bowerbird.sqlite 'SELECT COUNT(*) FROM schema_migrations;'
+   ```
+
+期望结果：
+
+- 返回 `1`。
+- 表示 migration runner 幂等，没有重复写入 migration 记录。

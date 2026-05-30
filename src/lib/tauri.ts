@@ -13,7 +13,10 @@ export type AppErrorCode =
   | "VAULT_BOOTSTRAP_PARTIAL_FAILURE"
   | "CONFIG_READ_FAILED"
   | "CONFIG_WRITE_FAILED"
-  | "DIALOG_CANCELED";
+  | "DIALOG_CANCELED"
+  | "DATABASE_OPEN_FAILED"
+  | "DATABASE_MIGRATION_FAILED"
+  | "DATABASE_SCHEMA_INVALID";
 
 /**
  * Rust 侧统一错误结构。
@@ -96,4 +99,3 @@ export function openExistingVault(
 export function getCurrentVault(): Promise<VaultInfo> {
   return invoke<VaultInfo>("get_current_vault");
 }
-
