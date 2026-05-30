@@ -166,6 +166,14 @@ impl SourceRegistry {
         Ok(())
     }
 
+    pub fn get_source(&self, id: &str) -> Result<SourceRecord, AppError> {
+        self.find_by_id(id)?.ok_or_else(|| {
+            AppError::new(AppErrorCode::SourcePathNotFound, "Source was not found.")
+                .with_detail(id.to_string())
+                .with_recovery_hint("Refresh the source list and choose an existing source.")
+        })
+    }
+
     fn find_by_uri(&self, uri: &str) -> Result<Option<SourceRecord>, AppError> {
         self.connection
             .query_row(

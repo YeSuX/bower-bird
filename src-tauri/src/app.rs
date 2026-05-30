@@ -22,7 +22,22 @@ pub fn run() {
             crate::commands::add_url_source,
             crate::commands::list_sources,
             crate::commands::revoke_permission,
-            crate::commands::rescan_source_scope
+            crate::commands::rescan_source_scope,
+            crate::commands::parse_source,
+            crate::commands::list_source_chunks,
+            crate::commands::extract_memories,
+            crate::commands::search_memories_command,
+            crate::commands::detect_conflicts_command,
+            crate::commands::resolve_conflict_command,
+            crate::commands::list_mcp_clients,
+            crate::commands::rotate_mcp_client_token,
+            crate::commands::update_mcp_client_scope,
+            crate::commands::revoke_mcp_source_scope,
+            crate::commands::export_vault,
+            crate::commands::mcp_search_context,
+            crate::commands::mcp_get_project_summary,
+            crate::commands::mcp_list_recent_decisions,
+            crate::commands::run_eval
         ])
         // generate_context 会读取 tauri.conf.json、capabilities 和资源配置，
         // 并把这些配置注入运行时。

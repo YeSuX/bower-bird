@@ -1,9 +1,17 @@
 mod app;
+pub mod chunking;
 pub mod commands;
 pub mod config;
+pub mod conflicts;
 pub mod db;
 pub mod errors;
+pub mod eval;
+pub mod export;
+pub mod jobs;
+pub mod memory;
+pub mod mcp;
 pub mod permissions;
+pub mod security;
 pub mod sources;
 pub mod vault;
 

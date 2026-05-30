@@ -1,18 +1,15 @@
 export type AppShellNavigationItem = {
   label: string;
   disabled: boolean;
-  badge?: "Active" | "Coming soon";
+  badge?: string;
 };
 
-/**
- * AppShell 的一级导航。
- *
- * M1 已开放资料页，其余入口保留信息架构和 coming soon 状态。
- */
 export const APP_SHELL_NAVIGATION: AppShellNavigationItem[] = [
-  { label: "资料", disabled: false, badge: "Active" },
-  { label: "搜索", disabled: true, badge: "Coming soon" },
-  { label: "知识卡片", disabled: true, badge: "Coming soon" },
-  { label: "冲突处理", disabled: true, badge: "Coming soon" },
-  { label: "Eval", disabled: true, badge: "Coming soon" },
+  { label: "Sources", disabled: false },
+  { label: "Search", disabled: false },
+  { label: "Vault", disabled: false },
+  { label: "Conflicts", disabled: false, badge: "3" },
+  { label: "MCP", disabled: false },
+  { label: "Activity", disabled: false },
+  { label: "Eval", disabled: false },
 ];

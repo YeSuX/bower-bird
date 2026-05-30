@@ -301,7 +301,8 @@ fn create_json_file(
 ) -> Result<(), AppError> {
     let json = match file_type {
         BootstrapJsonFile::Permissions => serde_json::json!({
-            "authorized_paths": []
+            "schema_version": 1,
+            "grants": []
         }),
         BootstrapJsonFile::Providers => serde_json::json!({
             "active_provider": null,
@@ -416,7 +417,7 @@ mod tests {
             serde_json::from_str(&permissions_text).expect("permissions config should be JSON");
         assert_eq!(
             permissions_json,
-            serde_json::json!({ "authorized_paths": [] })
+            serde_json::json!({ "schema_version": 1, "grants": [] })
         );
         let providers_text = fs::read_to_string(vault_path.join("config/providers.json"))
             .expect("providers config should be readable");
