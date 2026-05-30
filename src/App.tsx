@@ -17,6 +17,7 @@ import {
   openVaultFromPickedDirectory,
   type OnboardingError,
 } from "@/app/onboarding-flow";
+import { APP_SHELL_NAVIGATION } from "@/app/app-shell-state";
 import { resolveStartupView, type StartupView } from "@/app/startup-state";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
@@ -493,15 +494,19 @@ function AppShell({
 
         <Separator className="my-4" />
 
-        <nav className="grid gap-1" aria-label="Bowerbird sections">
-          {["资料", "搜索", "知识卡片", "冲突处理", "Eval"].map((item) => (
+        <nav className="grid gap-1.5" aria-label="Bowerbird sections">
+          {APP_SHELL_NAVIGATION.map((item) => (
             <Button
-              className="justify-start"
-              disabled={item !== "资料"}
-              key={item}
-              variant={item === "资料" ? "secondary" : "ghost"}
+              aria-disabled={item.disabled}
+              className="h-auto justify-between gap-3 px-2.5 py-2"
+              disabled={item.disabled}
+              key={item.label}
+              variant="ghost"
             >
-              {item}
+              <span>{item.label}</span>
+              <Badge className="text-[0.65rem]" variant="outline">
+                {item.badge}
+              </Badge>
             </Button>
           ))}
         </nav>
@@ -540,6 +545,12 @@ function AppShell({
             </Button>
           </header>
 
+          <div className="flex flex-wrap gap-2">
+            <Badge variant="outline">schema v{vault.schema_version}</Badge>
+            <Badge variant="outline">created {formatDateTime(vault.created_at)}</Badge>
+            <Badge variant="outline">updated {formatDateTime(vault.updated_at)}</Badge>
+          </div>
+
           {switchState.status === "failed" ? (
             <Alert variant="destructive">
               <AlertCircle aria-hidden="true" />
@@ -554,41 +565,23 @@ function AppShell({
             </Alert>
           ) : null}
 
-          <div className="grid gap-4 lg:grid-cols-3">
-            <VaultMetric title="Schema" value={`v${vault.schema_version}`} />
-            <VaultMetric
-              title="Created"
-              value={formatDateTime(vault.created_at)}
-            />
-            <VaultMetric
-              title="Updated"
-              value={formatDateTime(vault.updated_at)}
-            />
-          </div>
-
-          <Card className="rounded-lg">
-            <CardHeader>
-              <CardTitle className="text-xl">资料列表</CardTitle>
-              <CardDescription>
-                启动流已确认当前 vault
-                可用，后续模块会在这里接入导入、搜索、知识卡片和 eval。
-              </CardDescription>
-            </CardHeader>
-            <CardContent className="grid gap-3 md:grid-cols-3">
-              <EmptyModule
-                description="Markdown、PDF、网页 URL 和 Git repo。"
-                title="Import"
-              />
-              <EmptyModule
-                description="结构化 JSON、向量索引和原文引用。"
-                title="Memory"
-              />
-              <EmptyModule
-                description="search_context 与项目摘要工具。"
-                title="MCP"
-              />
-            </CardContent>
-          </Card>
+          <section className="grid min-h-[360px] place-items-center rounded-lg border border-dashed bg-muted/20 p-8">
+            <div className="max-w-md text-center">
+              <div className="mx-auto grid size-10 place-items-center rounded-lg border bg-background text-muted-foreground">
+                <FileSearch className="size-5" aria-hidden="true" />
+              </div>
+              <h2 className="mt-5 text-xl font-semibold tracking-normal">
+                当前 vault 还没有资料
+              </h2>
+              <p className="mt-2 text-sm leading-6 text-muted-foreground">
+                AppShell 已就绪，资料导入和检索入口将在后续模块开放。
+              </p>
+              <Button className="mt-5" disabled variant="outline">
+                <Archive />
+                导入资料 Coming soon
+              </Button>
+            </div>
+          </section>
         </div>
       </section>
     </main>
@@ -614,34 +607,6 @@ function FeatureCard({
         <CardDescription>{description}</CardDescription>
       </CardHeader>
     </Card>
-  );
-}
-
-function VaultMetric({ title, value }: { title: string; value: string }) {
-  return (
-    <Card className="rounded-lg">
-      <CardHeader>
-        <CardDescription>{title}</CardDescription>
-        <CardTitle className="text-lg">{value}</CardTitle>
-      </CardHeader>
-    </Card>
-  );
-}
-
-function EmptyModule({
-  title,
-  description,
-}: {
-  title: string;
-  description: string;
-}) {
-  return (
-    <div className="rounded-lg border bg-muted/30 p-4">
-      <p className="font-medium">{title}</p>
-      <p className="mt-2 text-sm leading-6 text-muted-foreground">
-        {description}
-      </p>
-    </div>
   );
 }
 
