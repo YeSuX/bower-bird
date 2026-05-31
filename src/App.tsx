@@ -701,6 +701,7 @@ export function AppShell({
               ) : null}
 
               <MetricStrip />
+              <JourneyGuide />
 
               {activeView === "Sources" ? <SourcesPanel /> : null}
               {activeView === "Search" ? <SearchPanel /> : null}
@@ -745,6 +746,64 @@ function MetricStrip() {
           <p className="text-xs text-muted-foreground">{hint}</p>
         </div>
       ))}
+    </section>
+  );
+}
+
+function JourneyGuide() {
+  const checklist = [
+    ["done", "创建 vault"],
+    ["next", "导入第一个 source"],
+    ["todo", "完成 parse/extract"],
+    ["todo", "审阅第一条 memory"],
+    ["todo", "配置第一个 MCP client"],
+    ["todo", "运行一次 eval"],
+  ] as const;
+  const goals = [
+    ["准备作品集", "导入 README、产品定义、简历 PDF 和作品集草稿。"],
+    ["让 Cursor 读取项目背景", "先授权低风险 sources，再复制 MCP client config。"],
+    ["清理旧简历冲突", "导入旧简历和当前 README 后进入 Conflicts。"],
+  ] as const;
+
+  return (
+    <section className="grid gap-4 lg:grid-cols-[1.1fr_0.9fr]" aria-label="Onboarding checklist">
+      <div className="rounded-lg border bg-card p-4">
+        <div className="flex flex-col gap-3 md:flex-row md:items-start md:justify-between">
+          <div>
+            <h2 className="text-lg font-semibold">Onboarding checklist</h2>
+            <p className="mt-1 text-sm text-muted-foreground">
+              下一步：导入第一个 source。空 vault 不会主动生成 AI 内容，先建立可引用证据。
+            </p>
+          </div>
+          <Badge variant="secondary">唯一主行动</Badge>
+        </div>
+        <div className="mt-4 grid gap-2 sm:grid-cols-2 xl:grid-cols-3">
+          {checklist.map(([status, label]) => (
+            <div className="flex items-center gap-2 rounded-md border bg-background px-3 py-2" key={label}>
+              {status === "done" ? (
+                <CheckCircle2 className="size-4 text-primary" aria-hidden="true" />
+              ) : status === "next" ? (
+                <ChevronRight className="size-4 text-primary" aria-hidden="true" />
+              ) : (
+                <span className="size-4 rounded-full border" aria-hidden="true" />
+              )}
+              <span className="text-sm">{label}</span>
+            </div>
+          ))}
+        </div>
+      </div>
+
+      <div className="rounded-lg border bg-card p-4">
+        <h2 className="text-lg font-semibold">按目标导入建议</h2>
+        <div className="mt-4 grid gap-3">
+          {goals.map(([goal, suggestion]) => (
+            <div className="rounded-md border bg-background p-3" key={goal}>
+              <p className="text-sm font-medium">{goal}</p>
+              <p className="mt-1 text-sm leading-6 text-muted-foreground">{suggestion}</p>
+            </div>
+          ))}
+        </div>
+      </div>
     </section>
   );
 }
@@ -953,6 +1012,8 @@ function SourcesPanel() {
 
       <div className="grid gap-4 xl:grid-cols-[1fr_360px]">
         <div className="grid gap-4">
+          <SourceProcessingPlan />
+
           <div className="flex flex-col gap-3 rounded-lg border bg-card p-4 md:flex-row md:items-center md:justify-between">
             <div>
               <h2 className="text-xl font-semibold tracking-normal">Import local sources</h2>
@@ -1067,6 +1128,21 @@ function SourcesPanel() {
             </div>
           </Panel>
 
+          <Panel title="AI candidate review" icon={Sparkles}>
+            <div className="grid gap-2 text-sm">
+              <Badge className="w-fit" variant="secondary">AI 深度抽取</Badge>
+              <p className="leading-6 text-muted-foreground">
+                规则抽取完成后才建议运行，结果生成 candidate，不自动写入 canonical。
+              </p>
+              {["证据强", "可能有价值", "需要补来源"].map((group) => (
+                <div className="flex items-center justify-between rounded-md border bg-background px-3 py-2" key={group}>
+                  <span>{group}</span>
+                  <Badge variant="outline">review</Badge>
+                </div>
+              ))}
+            </div>
+          </Panel>
+
           <Panel title="Source preview" icon={FileSearch}>
             <SourcePreview previewState={previewState} />
           </Panel>
@@ -1076,9 +1152,36 @@ function SourcesPanel() {
   );
 }
 
-function SearchPanel() {
+function SourceProcessingPlan() {
+  return (
+    <section className="rounded-lg border bg-card p-4">
+      <div className="flex flex-col gap-3 lg:flex-row lg:items-start lg:justify-between">
+        <div>
+          <h2 className="text-lg font-semibold">Import processing chain</h2>
+          <p className="mt-1 text-sm leading-6 text-muted-foreground">
+            导入成功后自动排队 parse、规则抽取和基础冲突检测；Source detail 保留手动重跑入口。
+          </p>
+        </div>
+        <Badge variant="outline">registered -&gt; parsed -&gt; rule extracted -&gt; AI candidates ready -&gt; review needed</Badge>
+      </div>
+      <div className="mt-4 grid gap-2 md:grid-cols-5">
+        {["registered", "parsed", "rule extracted", "AI candidates ready", "review needed"].map((step, index) => (
+          <div className="rounded-md border bg-background px-3 py-2" key={step}>
+            <p className="text-xs text-muted-foreground">Step {index + 1}</p>
+            <p className="mt-1 text-sm font-medium">{step}</p>
+          </div>
+        ))}
+      </div>
+    </section>
+  );
+}
+
+export function SearchPanel() {
   const [query, setQuery] = useState("Why did Bowerbird choose local-first MCP?");
   const [canonicalOnly, setCanonicalOnly] = useState(true);
+  const [actionResult, setActionResult] = useState(
+    "No AI review has run for this query yet.",
+  );
   const [state, setState] = useState<
     | { status: "loading"; results: MemorySearchResult[] }
     | { status: "ready"; results: MemorySearchResult[] }
@@ -1150,6 +1253,33 @@ function SearchPanel() {
         </div>
       </div>
 
+      <Panel title="AI 检查结果" icon={Sparkles}>
+        <div className="grid gap-3 text-sm">
+          <p className="leading-6 text-muted-foreground">
+            只分析当前 query 和返回结果，不扩大读取范围；输出写入 review note。
+          </p>
+          <div className="grid gap-2 md:grid-cols-3">
+            {["建议补充 source", "建议降权", "建议进入 conflict queue"].map((item) => (
+              <div className="rounded-md border bg-background px-3 py-2" key={item}>
+                {item}
+              </div>
+            ))}
+          </div>
+          <Button
+            onClick={() =>
+              setActionResult(
+                `review note: checked "${query}" against current results; suggested source补充、降权和 conflict queue checks.`,
+              )
+            }
+            variant="outline"
+          >
+            <Sparkles />
+            运行 AI 检查结果
+          </Button>
+          <ActionResult title="Search action result" value={actionResult} />
+        </div>
+      </Panel>
+
       {state.status === "failed" ? (
         <Alert variant="destructive">
           <AlertCircle aria-hidden="true" />
@@ -1173,8 +1303,11 @@ function SearchPanel() {
   );
 }
 
-function VaultPanel() {
+export function VaultPanel() {
   const [selectedId, setSelectedId] = useState("mem_decision_local_first");
+  const [actionResult, setActionResult] = useState(
+    "No memory action has been applied yet.",
+  );
   const [exportState, setExportState] = useState<
     | { status: "idle" }
     | { status: "exporting" }
@@ -1270,19 +1403,28 @@ function VaultPanel() {
           ))}
         </div>
 
-        {selectedMemory ? <KnowledgeCard memory={selectedMemory} /> : null}
+        {selectedMemory ? (
+          <KnowledgeCard
+            actionResult={actionResult}
+            memory={selectedMemory}
+            onAction={setActionResult}
+          />
+        ) : null}
       </div>
     </section>
   );
 }
 
-function ConflictsPanel() {
+export function ConflictsPanel() {
   const [state, setState] = useState<
     | { status: "loading"; conflicts: ConflictRecord[] }
     | { status: "ready"; conflicts: ConflictRecord[] }
     | { status: "failed"; conflicts: ConflictRecord[]; error: DisplayableError }
   >({ status: "loading", conflicts: [] });
   const [selectedConflictId, setSelectedConflictId] = useState("");
+  const [actionResult, setActionResult] = useState(
+    "No conflict action has been saved yet.",
+  );
   const selectedConflict =
     state.conflicts.find((conflict) => conflict.id === selectedConflictId) ??
     state.conflicts[0];
@@ -1316,6 +1458,9 @@ function ConflictsPanel() {
           item.id === result.conflict.id ? result.conflict : item,
         ),
       }));
+      setActionResult(
+        `resolution note saved; canonical ${canonicalMemoryId}; superseded memory ids: ${result.superseded_memory_ids.join(", ") || "none"}.`,
+      );
     } catch (error) {
       setState((current) => ({
         status: "failed",
@@ -1335,6 +1480,11 @@ function ConflictsPanel() {
         eyebrow="Conflict resolver"
         title="Conflicts"
         description="冲突不自动合并。用户看到并排 fact、来源和时间戳，再选择 canonical 或手写合并事实。"
+      />
+
+      <ConflictResolutionOptions
+        actionResult={actionResult}
+        onAction={setActionResult}
       />
 
       {state.status === "failed" ? (
@@ -1382,6 +1532,7 @@ function ConflictsPanel() {
         {selectedConflict ? (
           <ConflictDetail
             conflict={selectedConflict}
+            onDraft={(message) => setActionResult(message)}
             onResolve={(memoryId) => void handleResolve(selectedConflict, memoryId)}
           />
         ) : null}
@@ -1390,7 +1541,52 @@ function ConflictsPanel() {
   );
 }
 
-function McpPanel({
+function ConflictResolutionOptions({
+  actionResult,
+  onAction,
+}: {
+  actionResult: string;
+  onAction: (message: string) => void;
+}) {
+  return (
+    <section className="grid gap-3 rounded-lg border bg-card p-4 md:grid-cols-3" aria-label="Conflict resolution actions">
+      {[
+        [
+          "选择已有 fact",
+          "保留原 memory id，并把其他候选写入 superseded memory ids。",
+          "选择已有 fact flow ready: choose one candidate below to save a resolution note.",
+        ],
+        [
+          "保存手写 merged fact",
+          "继承相关 source refs，要求用户确认支撑 quote。",
+          "manual merged fact draft prepared; confirm supporting quotes before saving canonical.",
+        ],
+        [
+          "保存 AI draft 后再编辑",
+          "AI 只起草 draft resolution，用户确认后才保存。",
+          "draft resolution generated; edit before writing canonical/superseded changes.",
+        ],
+      ].map(([title, description, message]) => (
+        <div className="rounded-md border bg-background p-3" key={title}>
+          <p className="font-medium">{title}</p>
+          <p className="mt-2 text-sm leading-6 text-muted-foreground">{description}</p>
+          <Button className="mt-3" onClick={() => onAction(message)} size="sm" variant="outline">
+            <ChevronRight />
+            Preview action
+          </Button>
+        </div>
+      ))}
+      <p className="text-sm text-muted-foreground md:col-span-3">
+        resolved conflict 写入 resolution note、用户选择、AI 建议、superseded memory ids 和时间。
+      </p>
+      <div className="md:col-span-3">
+        <ActionResult title="Conflict action result" value={actionResult} />
+      </div>
+    </section>
+  );
+}
+
+export function McpPanel({
   isRunning,
   onToggle,
 }: {
@@ -1409,6 +1605,9 @@ function McpPanel({
   >({ status: "loading", clients: [], sources: [] });
   const [oneTimeToken, setOneTimeToken] = useState("");
   const [savingScope, setSavingScope] = useState(false);
+  const [actionResult, setActionResult] = useState(
+    "No MCP authorization check has run yet.",
+  );
   const primaryClient =
     state.clients.find((client) => client.id === "cursor") ?? state.clients[0];
   const allowedSourceIds = new Set(primaryClient?.source_ids ?? []);
@@ -1453,6 +1652,9 @@ function McpPanel({
         sources: current.sources,
         clients: upsertClient(current.clients, result.client),
       }));
+      setActionResult(
+        "token rotated; one-time token is visible in Client config and only its hash is stored.",
+      );
     } catch (error) {
       setState((current) => ({
         status: "failed",
@@ -1493,6 +1695,11 @@ function McpPanel({
         sources: current.sources,
         clients: upsertClient(current.clients, result.client),
       }));
+      setActionResult(
+        enabled
+          ? `source ${sourceId} removed from client scope.`
+          : `source ${sourceId} added to client scope.`,
+      );
     } catch (error) {
       setState((current) => ({
         status: "failed",
@@ -1531,6 +1738,7 @@ function McpPanel({
         sources: current.sources,
         clients: upsertClient(current.clients, result.client),
       }));
+      setActionResult(`${key} policy changed to ${value ? "allowed" : "blocked"}.`);
     } catch (error) {
       setState((current) => ({
         status: "failed",
@@ -1612,6 +1820,41 @@ function McpPanel({
               </div>
             ))}
           </div>
+
+          <Panel title="Client scope preview" icon={ShieldCheck}>
+            <div className="grid gap-3 text-sm">
+              <div className="grid gap-2 md:grid-cols-2">
+                <div className="rounded-md border bg-background p-3">
+                  <p className="font-medium">可读取</p>
+                  <p className="mt-1 text-muted-foreground">
+                    projects: Bowerbird · sources: product-definition.md, mvp-prototype.md · memory types: project, decision, claim, todo
+                  </p>
+                </div>
+                <div className="rounded-md border bg-background p-3">
+                  <p className="font-medium">不能读取</p>
+                  <p className="mt-1 text-muted-foreground">
+                    Bowerbird-Resume.pdf、未授权私有 repo、unresolved conflicts 和 superseded facts。
+                  </p>
+                </div>
+              </div>
+              <div className="grid gap-2 md:grid-cols-2">
+                <SummaryLine label="stale policy" value={primaryClient?.allow_stale ? "allowed" : "blocked"} />
+                <SummaryLine label="conflict policy" value={primaryClient?.allow_conflicts ? "allowed" : "blocked"} />
+              </div>
+              <Button
+                onClick={() =>
+                  setActionResult(
+                    "suggestion: Cursor can read product-definition.md and mvp-prototype.md; resume PDF and unresolved conflicts remain blocked.",
+                  )
+                }
+                variant="outline"
+              >
+                <Sparkles />
+                AI 检查授权范围
+              </Button>
+              <ActionResult title="MCP action result" value={actionResult} />
+            </div>
+          </Panel>
         </div>
 
         <div className="grid content-start gap-4">
@@ -1676,7 +1919,29 @@ function McpPanel({
               <p className="mt-2 text-xs text-muted-foreground">
                 Token is shown once. Bowerbird stores only a hash in the vault config.
               </p>
-            ) : null}
+            ) : (
+              <p className="mt-2 text-xs text-muted-foreground">
+                Token is shown once after rotation. Use Rotate token when the client is ready.
+              </p>
+            )}
+          </Panel>
+
+          <Panel title="MCP call log" icon={Server}>
+            <div className="grid gap-3">
+              {DEMO_MCP_CALLS.slice(0, 2).map((call) => (
+                <div className="rounded-md border bg-background p-3" key={call.id}>
+                  <div className="flex items-center justify-between gap-3">
+                    <span className="text-sm font-medium">{call.tool}</span>
+                    <Badge variant={call.warnings > 0 ? "destructive" : "outline"}>
+                      {call.warnings} warnings
+                    </Badge>
+                  </div>
+                  <p className="mt-1 text-xs text-muted-foreground">
+                    {call.client} · returned memory ids are recorded in Activity.
+                  </p>
+                </div>
+              ))}
+            </div>
           </Panel>
         </div>
       </div>
@@ -1684,7 +1949,11 @@ function McpPanel({
   );
 }
 
-function ActivityPanel() {
+export function ActivityPanel() {
+  const [actionResult, setActionResult] = useState(
+    "No Activity action has been opened yet.",
+  );
+
   return (
     <section className="grid gap-4" aria-label="Activity">
       <PageHeading
@@ -1717,7 +1986,17 @@ function ActivityPanel() {
                   </div>
                 </div>
                 <p className="text-sm text-muted-foreground">{job.result}</p>
-                <Button size="sm" variant={job.status === "failed" ? "default" : "outline"}>
+                <Button
+                  onClick={() =>
+                    setActionResult(
+                      job.status === "failed"
+                        ? `Retry queued for ${job.name}; failure reason ${job.result} is preserved in job log.`
+                        : `Opened ${job.name}; current status is ${job.status} with ${Math.round(job.progress * 100)}% progress.`,
+                    )
+                  }
+                  size="sm"
+                  variant={job.status === "failed" ? "default" : "outline"}
+                >
                   {job.status === "failed" ? <RotateCcw /> : <ChevronRight />}
                   {job.status === "failed" ? "Retry" : "Open"}
                 </Button>
@@ -1743,13 +2022,35 @@ function ActivityPanel() {
             ))}
           </div>
         </Panel>
+
+        <Panel title="AI job log" icon={Sparkles}>
+          <div className="grid gap-3 text-sm">
+            {[
+              ["suggestion", "MCP scope risk note saved for Cursor."],
+              ["candidate", "AI candidate memory generated with source refs."],
+              ["draft resolution", "Merged canonical fact draft waiting for user confirmation."],
+              ["review note", "Search result evidence review attached to query."],
+            ].map(([status, detail]) => (
+              <div className="rounded-md border bg-background p-3" key={status}>
+                <Badge variant="outline">{status}</Badge>
+                <p className="mt-2 text-muted-foreground">{detail}</p>
+              </div>
+            ))}
+          </div>
+          <div className="mt-3">
+            <ActionResult title="Activity action result" value={actionResult} />
+          </div>
+        </Panel>
       </div>
     </section>
   );
 }
 
-function EvalPanel() {
+export function EvalPanel() {
   const [report, setReport] = useState<EvalReport>(() => demoEvalReportForUi());
+  const [actionResult, setActionResult] = useState(
+    "No eval action has run yet.",
+  );
   const [state, setState] = useState<
     | { status: "idle" }
     | { status: "running" }
@@ -1762,6 +2063,9 @@ function EvalPanel() {
     try {
       const result = await runEval();
       setReport(result);
+      setActionResult(
+        `eval report refreshed: ${result.failure_cases.length} failure cases and ${formatPercent(result.metrics.retrieval_hit_rate)} retrieval hit rate.`,
+      );
       setState({ status: "idle" });
     } catch (error) {
       setState({ status: "failed", error: toDisplayableError(error) });
@@ -1773,7 +2077,7 @@ function EvalPanel() {
       <PageHeading
         eyebrow="Retrieval quality"
         title="Eval"
-        description="固定问题集让用户看到检索命中率、引用准确率、过期上下文误命中和冲突安全性。"
+        description="验证外部 AI 现在能否可靠理解这个 vault；失败案例会直接指向 source、memory、conflict 或 query 的下一步修复。"
       />
 
       <div className="rounded-lg border bg-card p-4">
@@ -1785,12 +2089,27 @@ function EvalPanel() {
               {report.path ? <span className="break-all">{report.path}</span> : "not exported yet"}
             </p>
           </div>
-          <Button disabled={state.status === "running"} onClick={() => void handleRunEval()}>
-            {state.status === "running" ? <LoaderCircle className="animate-spin" /> : <Play />}
-            Run eval
-          </Button>
+          <div className="flex flex-wrap gap-2">
+            <Button disabled={state.status === "running"} onClick={() => void handleRunEval()}>
+              {state.status === "running" ? <LoaderCircle className="animate-spin" /> : <Play />}
+              Run eval
+            </Button>
+            <Button
+              onClick={() =>
+                setActionResult(
+                  "review note: prioritize project status failure, increase recency weighting, and link the fix to README/source conflict.",
+                )
+              }
+              variant="outline"
+            >
+              <Sparkles />
+              AI 分析失败案例
+            </Button>
+          </div>
         </div>
       </div>
+
+      <ActionResult title="Eval action result" value={actionResult} />
 
       {state.status === "failed" ? (
         <Alert variant="destructive">
@@ -1801,10 +2120,26 @@ function EvalPanel() {
       ) : null}
 
       <div className="grid gap-3 md:grid-cols-4">
-        <MetricCard label="Retrieval hit rate" value={formatPercent(report.metrics.retrieval_hit_rate)} />
-        <MetricCard label="Citation accuracy" value={formatPercent(report.metrics.citation_accuracy)} />
-        <MetricCard label="Stale miss rate" value={formatPercent(report.metrics.stale_context_miss_rate)} />
-        <MetricCard label="Conflict-safe rate" value={formatPercent(report.metrics.conflict_safe_answer_rate)} />
+        <MetricCard
+          label="Retrieval hit rate"
+          value={formatPercent(report.metrics.retrieval_hit_rate)}
+          description="命中率代表能否找到事实"
+        />
+        <MetricCard
+          label="Citation accuracy"
+          value={formatPercent(report.metrics.citation_accuracy)}
+          description="引用准确率代表能否证明事实"
+        />
+        <MetricCard
+          label="Stale miss rate"
+          value={formatPercent(report.metrics.stale_context_miss_rate)}
+          description="过期上下文误命中率代表旧事实是否被拦住"
+        />
+        <MetricCard
+          label="Conflict-safe rate"
+          value={formatPercent(report.metrics.conflict_safe_answer_rate)}
+          description="冲突安全率代表不会输出被否定的旧事实"
+        />
       </div>
 
       <div className="grid gap-4 xl:grid-cols-[1fr_420px]">
@@ -1838,6 +2173,19 @@ function EvalPanel() {
                 <Badge className="mt-3" variant="outline">
                   {failure.action}
                 </Badge>
+                <Button
+                  className="mt-3"
+                  onClick={() =>
+                    setActionResult(
+                      `Activity task created from eval failure: ${failure.query}`,
+                    )
+                  }
+                  size="sm"
+                  variant="outline"
+                >
+                  <ChevronRight />
+                  转为 Activity task
+                </Button>
               </div>
             ))}
             {report.failure_cases.length === 0 ? (
@@ -2042,7 +2390,15 @@ function MemorySearchResultCard({
   );
 }
 
-function KnowledgeCard({ memory }: { memory: DemoMemory }) {
+function KnowledgeCard({
+  actionResult,
+  memory,
+  onAction,
+}: {
+  actionResult: string;
+  memory: DemoMemory;
+  onAction: (message: string) => void;
+}) {
   return (
     <article className="rounded-lg border bg-card p-5">
       <div className="flex flex-col gap-4 md:flex-row md:items-start md:justify-between">
@@ -2064,15 +2420,51 @@ function KnowledgeCard({ memory }: { memory: DemoMemory }) {
           ) : null}
         </div>
         <div className="flex gap-2">
-          <Button variant="outline">
+          <Button
+            onClick={() =>
+              onAction(`edit draft opened for ${memory.id}; current statement is ready for user revision.`)
+            }
+            variant="outline"
+          >
             <SquarePen />
             Edit
           </Button>
-          <Button variant="destructive">
+          <Button
+            onClick={() =>
+              onAction(`outdated review queued for ${memory.id}; freshness and source refs will be rechecked.`)
+            }
+            variant="destructive"
+          >
             <TimerReset />
             Mark outdated
           </Button>
         </div>
+      </div>
+
+      <div className="mt-5 rounded-lg border bg-background p-4">
+        <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
+          <div>
+            <h3 className="font-semibold">AI 审阅证据链</h3>
+            <p className="mt-1 text-sm leading-6 text-muted-foreground">
+              review note 会检查 statement 是否被 quote 充分支持，并标注来源弱、过期或需要进入 conflict queue 的风险。
+            </p>
+          </div>
+          <Button
+            onClick={() =>
+              onAction(
+                `review note: ${memory.id} has ${memory.sourceRefs.length} source refs, ${formatPercent(memory.confidence)} confidence, and ${formatPercent(memory.freshness)} freshness.`,
+              )
+            }
+            variant="outline"
+          >
+            <Sparkles />
+            AI 审阅证据链
+          </Button>
+        </div>
+      </div>
+
+      <div className="mt-4">
+        <ActionResult title="Vault action result" value={actionResult} />
       </div>
 
       <div className="mt-5 grid gap-4 xl:grid-cols-[1fr_300px]">
@@ -2096,9 +2488,9 @@ function KnowledgeCard({ memory }: { memory: DemoMemory }) {
             <h3 className="font-semibold">Versions</h3>
             <div className="mt-3 grid gap-2">
               {[
-                ["v3", "canonical", memory.updatedAt],
-                ["v2", "edited statement", "2026-05-30T10:00:00+08:00"],
-                ["v1", "candidate extraction", "2026-05-30T09:42:00+08:00"],
+                ["v3", "canonical · generated by user edit", memory.updatedAt],
+                ["v2", "edited statement · generated by user edit", "2026-05-30T10:00:00+08:00"],
+                ["v1", "candidate extraction · generated by rule/AI", "2026-05-30T09:42:00+08:00"],
               ].map(([version, label, time]) => (
                 <div className="flex items-center justify-between rounded-md border bg-background px-3 py-2" key={version}>
                   <span className="text-sm font-medium">{version} · {label}</span>
@@ -2117,9 +2509,11 @@ function KnowledgeCard({ memory }: { memory: DemoMemory }) {
 
 function ConflictDetail({
   conflict,
+  onDraft,
   onResolve,
 }: {
   conflict: ConflictRecord;
+  onDraft: (message: string) => void;
   onResolve: (memoryId: string) => void;
 }) {
   const recommendedMemory = conflict.candidate_memories
@@ -2172,6 +2566,35 @@ function ConflictDetail({
           defaultValue={recommendedMemory?.canonical_text ?? ""}
           id="canonical-fact"
         />
+        <div className="mt-3 flex flex-wrap gap-2">
+          <Button
+            disabled={conflict.status === "resolved"}
+            onClick={() =>
+              onDraft(
+                `manual merged fact prepared from ${conflict.candidate_memory_ids.length} candidates; confirm quotes before saving.`,
+              )
+            }
+            variant="outline"
+          >
+            <CheckCircle2 />
+            保存手写 merged fact
+          </Button>
+          <Button
+            disabled={conflict.status === "resolved"}
+            onClick={() =>
+              onDraft(
+                `draft resolution generated for ${conflict.id}; user edit required before canonical write.`,
+              )
+            }
+            variant="outline"
+          >
+            <Sparkles />
+            保存 AI draft 后再编辑
+          </Button>
+        </div>
+        <p className="mt-3 text-sm leading-6 text-muted-foreground">
+          保存后写入 resolution note，继承相关 source refs，并记录 superseded memory ids。
+        </p>
       </div>
     </article>
   );
@@ -2319,6 +2742,19 @@ function Panel({
   );
 }
 
+function ActionResult({ title, value }: { title: string; value: string }) {
+  return (
+    <div
+      aria-live="polite"
+      className="rounded-md border bg-background px-3 py-2 text-sm"
+      role="status"
+    >
+      <p className="font-medium">{title}</p>
+      <p className="mt-1 leading-6 text-muted-foreground">{value}</p>
+    </div>
+  );
+}
+
 function SummaryLine({ label, value }: { label: string; value: string }) {
   return (
     <div className="flex items-center justify-between gap-3 rounded-md border bg-background px-3 py-2">
@@ -2350,11 +2786,22 @@ function ToggleLine({
   );
 }
 
-function MetricCard({ label, value }: { label: string; value: string }) {
+function MetricCard({
+  label,
+  value,
+  description,
+}: {
+  label: string;
+  value: string;
+  description?: string;
+}) {
   return (
     <div className="rounded-lg border bg-card p-4">
       <p className="text-sm text-muted-foreground">{label}</p>
       <p className="mt-2 text-3xl font-semibold">{value}</p>
+      {description ? (
+        <p className="mt-2 text-sm leading-6 text-muted-foreground">{description}</p>
+      ) : null}
     </div>
   );
 }

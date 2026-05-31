@@ -420,27 +420,159 @@ Bowerbird 中适合使用 AI 的地方都可以提供 AI 协作入口，但需�
 | MCP | 权限过滤、token、scope、工具调用 | 帮用户生成 client config、解释 scope 风险 | 授权 client |
 | Eval | 计算指标、输出 failure cases | 分析失败原因，建议规则、抽取或冲突修正 | 选择下一步修复 |
 
+### 8.2 AI 参与的产品状态
+
+AI 不是一条独立流程，而是嵌入每个高认知负担节点的协作层。为了避免用户把 AI 输出误认为系统事实，所有 AI 参与都应落到明确状态里：
+
+| AI 输出状态 | 含义 | 可以出现的位置 | 后续动作 |
+| --- | --- | --- | --- |
+| suggestion | AI 给出的解释、风险提示或下一步建议，不写入 memory | Search、Knowledge Card、MCP、Eval | 用户采纳、忽略或转为任务 |
+| candidate | AI 基于 source refs 生成的候选 memory 或候选修正 | Extract、Vault | 用户接受、编辑或拒绝 |
+| draft resolution | AI 起草的冲突合并事实或 supersede 理由 | Conflicts | 用户确认后写入 canonical / superseded |
+| review note | AI 对证据链、检索结果或 eval failure 的审阅记录 | Search、Vault、Eval、Activity | 写入 job log，作为后续改进依据 |
+| blocked | AI 无法给出可信输出，因为缺少来源、权限或证据不足 | Extract、Conflicts、MCP | 提示用户补充 source、授权或人工判断 |
+
+每个 AI 结果都需要展示三件事：
+
+1. **输入范围**：AI 读了哪些 sources、chunks、memories 或 eval cases。
+2. **证据强度**：输出是否有 quote、locator、freshness 和 confidence 支撑。
+3. **用户控制点**：用户下一步是接受、编辑、拒绝、重新运行，还是补充来源。
+
+### 8.3 AI 参与的默认文案
+
+产品中不建议使用笼统的“Ask AI”入口。AI 行动应该和用户任务绑定，按钮和状态文案可以按以下方式命名：
+
+| 场景 | 推荐入口 | 结果状态文案 |
+| --- | --- | --- |
+| 导入后信息太长 | AI 深度抽取 | 生成候选 memories，等待你审阅 |
+| 搜索结果不确定 | AI 检查结果 | 发现可能遗漏或弱引用的 memory |
+| 知识卡片证据弱 | AI 审阅证据链 | 这条 statement 缺少直接 quote |
+| 冲突难以判断 | AI 建议 canonical | 已起草合并事实，需你确认 |
+| MCP scope 风险不清楚 | AI 检查授权范围 | 发现该 client 可读取敏感 source |
+| Eval 失败 | AI 分析失败案例 | 建议补充 source、调整抽取或处理冲突 |
+
 ## 9. 体验风险与改进方向
 
-### 9.1 首次启动路径还不够连续
+这一节不只记录风险，也定义下一轮原型需要补齐的体验闭环。每个风险都应被拆成用户感知、AI 参与、产品改进和验收信号，避免停留在“以后优化”的描述。
 
-产品原型中的首次启动是三步：选择 vault、授权资料源、配置 MCP client。当前主路径更偏“创建 vault 后进入主界面”，后续动作分散在 Sources 和 MCP。后续可以增加 onboarding checklist，让用户知道下一步该导入资料、解析抽取还是配置 MCP。
+### 9.1 风险：首次启动后用户不知道下一步
 
-### 9.2 导入后需要更自动化的后台任务
+**用户感知**：创建 vault 后直接进入 App Shell，用户知道本地空间已经创建，但不知道应该先导入资料、先配置 MCP，还是先运行示例问题。
 
-当前 Parse 和 Extract 作为显式按钮适合 MVP 调试，但普通用户会期待导入后自动排队。建议后续让导入自动触发 parse、规则抽取、AI 深度抽取建议和 conflict detection，并把所有任务集中到 Activity。
+**AI 参与**：AI 不应该在空 vault 阶段主动生成内容。它可以作为 onboarding 辅助，基于用户选择的目标推荐下一步，例如“准备作品集”“让 Cursor 读取项目背景”“清理旧简历冲突”。
 
-### 9.3 Conflict resolver 的手写合并需要闭环
+**改进方向**：
 
-用户看到 merged canonical fact 输入框时，会自然期待它保存为新的 canonical memory。后续需要补齐手写 fact 和 AI 草稿 fact 的保存、版本记录和 source refs 继承策略。
+1. 增加 onboarding checklist：创建 vault、导入第一个 source、完成 parse/extract、审阅第一条 memory、配置第一个 MCP client、运行一次 eval。
+2. 在空状态中展示按目标分组的导入建议，而不是只显示空列表。
+3. 每一步完成后给出唯一的下一步主行动，减少用户在 Sources、Vault、MCP、Eval 之间来回猜。
 
-### 9.4 Eval 需要更强的产品解释
+**验收信号**：新用户可以在 10 分钟内从空 vault 得到第一条带引用的 canonical memory，并知道如何把它授权给外部 AI。
 
-Eval 是 Bowerbird 的差异化能力，但对普通用户可能像开发者调试页。建议在 Eval 页中把指标解释为“你的 AI 工具现在能否可靠理解这个 vault”，并把失败案例直接链接回 source、memory、conflict 或 Codex 修复建议。
+### 9.2 风险：导入后任务链条太手动
 
-### 9.5 AI 入口需要避免失控感
+**用户感知**：用户导入资料后还要理解 Parse、Extract、Review、Conflict detection 的顺序。显式按钮适合调试，但普通用户会把它理解成“系统还没开始处理”。
 
-如果每个页面都出现 AI 按钮，用户会担心系统不可控。建议把 AI 入口设计为明确任务按钮，例如“AI 深度抽取”“AI 审阅证据链”“AI 建议 canonical”“AI 分析失败案例”，并在结果里始终展示来源和确认动作。
+**AI 参与**：AI 深度抽取只在规则抽取完成后触发，并且默认生成 candidate，不自动写入 canonical。AI 可以解释“为什么建议继续深度抽取”，例如规则只抽到标题和日期、没有发现决策或成果。
+
+**改进方向**：
+
+1. 导入成功后自动排队 parse、规则抽取和基础冲突检测。
+2. 在 Activity 中展示完整 job chain：registered -> parsed -> rule extracted -> AI candidates ready -> review needed。
+3. Source detail 中保留手动重跑入口，用于调试或修复失败 source。
+4. 当 AI 抽取失败或证据不足时，把失败原因写成用户可操作的提示，例如“这个 PDF 没有可读取文本，请换用 OCR 版本”。
+
+**验收信号**：用户导入资料后不需要记住处理顺序，也能看到每个 source 当前卡在哪一步，以及是否值得运行 AI 深度抽取。
+
+### 9.3 风险：AI 候选记忆可能制造不信任
+
+**用户感知**：如果 AI 生成的候选 memory 看起来像正式事实，用户会担心系统在替自己做判断；如果 AI 候选太多，又会造成审阅负担。
+
+**AI 参与**：AI 负责补充语义候选、合并分散证据和改写 statement，但每条候选必须带来源、quote、locator、confidence 和生成原因。没有直接证据的输出只能作为 suggestion，不能进入 review 队列。
+
+**改进方向**：
+
+1. Candidate card 明确显示生成方式：rule、AI、user edit。
+2. AI 候选默认按“证据强”“可能有价值”“需要补来源”分组，而不是按生成时间平铺。
+3. 接受候选时必须写入 memory version；编辑候选时保留原始 AI draft 作为版本记录。
+4. 批量接受只允许用于证据强、低风险类型，例如显式链接、显式 TODO 和标题类事实。
+
+**验收信号**：用户能一眼区分 AI 建议和 canonical fact，并能解释为什么某条 AI 候选值得接受或拒绝。
+
+### 9.4 风险：搜索结果缺少“为什么可信”的解释
+
+**用户感知**：Search 如果只返回 statement 和分数，会退化成普通笔记搜索。用户真正需要判断的是外部 AI 能不能拿这些结果回答问题。
+
+**AI 参与**：AI 可以审阅搜索结果完整性，解释命中原因、指出遗漏 memory、标注弱引用，并建议 query rewrite 或补充 source。AI 不应该替代检索排序，也不应该隐藏原始 ranking。
+
+**改进方向**：
+
+1. 搜索结果默认展示 citation、locator、freshness、confidence、canonical status 和命中理由。
+2. 增加“AI 检查结果”入口，只分析当前 query 和返回结果，不扩大读取范围。
+3. AI 审阅结果写入 review note，并明确标注“建议补充 source”“建议降权”“建议进入 conflict queue”。
+4. 对外部 MCP 返回的上下文使用同一套解释字段，保证 UI 搜索和 AI tool 调用口径一致。
+
+**验收信号**：用户看到搜索结果后，可以判断答案是否足够给外部 AI 使用，而不是只能重新打开原文自己核对。
+
+### 9.5 风险：冲突治理没有保存闭环
+
+**用户感知**：用户看到 merged canonical fact 输入框时，会自然期待它保存为新的 canonical memory。如果手写合并或 AI 草稿只停留在界面上，用户会怀疑冲突是否真正解决。
+
+**AI 参与**：AI 可以对比候选事实、来源时间、quote 支撑强度和 freshness，起草 merged canonical fact，并解释 supersede 关系。AI 不能自动 resolve conflict。
+
+**改进方向**：
+
+1. Resolver 支持三种明确动作：选择已有 fact、保存手写 merged fact、保存 AI draft 后再编辑。
+2. 保存 merged fact 时继承相关 source refs，并要求用户确认哪些 quote 支撑最终 statement。
+3. resolved conflict 写入 resolution note，记录用户选择、AI 建议、superseded memory ids 和时间。
+4. Search 和 MCP 默认排除 unresolved conflict，并对被 superseded 的 facts 返回替代提示。
+
+**验收信号**：冲突解决后，用户可以在 Vault 看到新的 canonical memory、版本记录、source refs 和 superseded 链路。
+
+### 9.6 风险：MCP 授权范围不透明
+
+**用户感知**：用户配置外部 AI client 时，最担心的不是 token 怎么填，而是“这个 AI 到底能读什么”。如果 scope 只是 source checkbox，风险感知不够具体。
+
+**AI 参与**：AI 可以帮助解释授权范围和潜在敏感内容，例如提示某个 client scope 包含简历 PDF、私有 repo 或未解决冲突。AI 只能基于当前 scope 做风险解释，不能扩大权限。
+
+**改进方向**：
+
+1. MCP 页提供 client scope preview：这个 client 可读取的 projects、sources、memory types、stale policy 和 conflict policy。
+2. rotate token 后只展示一次 token，并明确下一步配置入口和撤销方式。
+3. 增加 MCP call log，让用户看到外部 AI 何时调用了哪个 tool、query 是什么、返回了哪些 memory ids。
+4. 对高风险 scope 提供“AI 检查授权范围”，输出 suggestion，而不是自动改权限。
+
+**验收信号**：用户授权 Cursor、Claude Desktop 或 ChatGPT MCP 前，能清楚知道该 client 可以读哪些上下文、不能读哪些上下文，以及如何撤销。
+
+### 9.7 风险：Eval 像开发者调试页
+
+**用户感知**：Eval 是 Bowerbird 的差异化能力，但指标名如果只面向工程实现，普通用户会不知道它和自己的 AI 使用有什么关系。
+
+**AI 参与**：AI 可以分析失败案例，把指标失败翻译成可执行修复建议，例如补充 source、重新抽取、降低旧 memory 权重、处理冲突或调整 MCP scope。
+
+**改进方向**：
+
+1. Eval 首页用一句话解释目标：验证外部 AI 现在能否可靠理解这个 vault。
+2. 每个指标都绑定用户含义：命中率代表能否找到事实，引用准确率代表能否证明事实，冲突安全率代表不会输出被否定的旧事实。
+3. Failure case 直接链接到相关 source、memory、conflict 或 query。
+4. 增加“AI 分析失败案例”，输出按优先级排序的修复建议，并允许用户把建议转为 Activity task。
+
+**验收信号**：用户不需要懂检索评测，也能从 eval report 知道下一步应该补资料、改 memory、处理冲突还是收窄授权范围。
+
+### 9.8 风险：AI 入口过多导致失控感
+
+**用户感知**：如果每个页面都出现泛化 AI 按钮，用户会觉得 Bowerbird 又变成一个黑盒 AI 工具，削弱 local-first、可审计和用户确认的产品心智。
+
+**AI 参与**：AI 入口必须是任务型、可撤销、可追踪的协作动作。每次 AI 运行都要说明输入范围、输出类型、写入位置和用户确认点。
+
+**改进方向**：
+
+1. 统一 AI action 组件：动作名、输入范围、预计输出、权限提示、运行状态和结果审阅。
+2. 禁用泛化入口文案，例如“Ask AI”“Auto fix everything”。
+3. 所有 AI 输出落到 suggestion、candidate、draft resolution 或 review note，不直接改变 canonical 状态。
+4. Activity 中保留 AI job log，用户可以查看、重跑或删除 AI 结果。
+
+**验收信号**：AI 让用户更快完成抽取、审阅、冲突和 eval 修复，但用户始终知道 AI 读了什么、写了什么、哪些内容还需要自己确认。
 
 ## 10. 作品集讲述脚本
 
