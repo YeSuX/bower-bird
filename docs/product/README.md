@@ -7,6 +7,7 @@ Bowerbird（园丁鸟）是一个面向个人项目创作者的本地优先桌�
 - [产品定义](./product-definition.md)：定位、用户、问题、MVP 范围、核心数据对象、指标。
 - [竞品拆解](./competitive-analysis.md)：从笔记工具、企业搜索、AI 记忆、开发者上下文工具四类产品中提炼差异化机会。
 - [MVP 原型](./mvp-prototype.md)：桌面应用信息架构、关键流程、低保真页面、MCP 工具说明、Eval 页设计。
+- [用户旅程](./user-journey.md)：从创建本地 vault、导入资料、治理 memory 到 MCP 授权和 Eval 验证的端到端流程。
 
 ## 作品集叙事主线
 
